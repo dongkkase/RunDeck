@@ -1,0 +1,822 @@
+#if DEBUG
+import AppKit
+import RunDeckCore
+import SwiftUI
+
+// Exercise the real panel, using a disposable library and no user notifications.
+@MainActor
+enum PreviewRun {
+    static func start() {
+        Task {
+            do {
+                try await render()
+                NSApp.terminate(nil)
+            } catch {
+                fputs("Preview run failed: \(error)\n", stderr)
+                exit(1)
+            }
+        }
+    }
+
+    private static func render() async throws {
+        let fm = FileManager.default
+        let destination = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(".build/previews")
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        let temporary = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: temporary) }
+        let engine = try DeckEngine(root: temporary)
+        let ui = Launcher(engine)
+        let host = NSHostingView(rootView: PanelView().environmentObject(ui).environmentObject(engine))
+        host.sizingOptions = []
+        let window = LauncherPanel(contentRect: NSRect(origin: .zero, size: PanelView.size),
+                                   styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
+        let suite = "RunDeck.Preview.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        window.preferences = PanelPreferences(defaults: defaults)
+        window.launcher = ui
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+        window.orderBack(nil)
+        ui.visible = true
+        ui.didSwitchLayout = { [weak window] in window?.fitLayout(availableHeight: 900) }
+
+        func capture(_ name: String, fit: Bool = true) async throws {
+            if fit { window.fitLayout(availableHeight: 900) }
+            try await Task.sleep(for: .milliseconds(350))
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+            let size = host.bounds
+            guard let bitmap = host.bitmapImageRepForCachingDisplay(in: size) else { throw CocoaError(.fileWriteUnknown) }
+            host.cacheDisplay(in: size, to: bitmap)
+            guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+            try data.write(to: destination.appendingPathComponent("\(name).png"))
+            print("\(name)   \(bitmap.pixelsWide) x \(bitmap.pixelsHigh)")
+        }
+
+        func press(_ key: String, code: UInt16 = 0, command: Bool = false) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: command ? .command : [],
+                                         timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                         characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
+            precondition(ui.handle(event))
+        }
+
+        // Inject only into this offscreen test window. No system-wide events.
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, modifiers: NSEvent.ModifierFlags = []) async throws {
+            let location = NSPoint(x: point.x, y: window.frame.height - point.y)
+            let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           eventNumber: 0, clickCount: 1,
+                                           pressure: type == .leftMouseUp || type == .rightMouseUp ? 0 : 1)!
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(60))
+        }
+
+        func checkProjectLinks() async throws {
+            let original = ui.openInBrowser
+            defer { ui.openInBrowser = original }
+            var opened: [String] = []
+            ui.openInBrowser = { url in
+                opened.append(url.absoluteString)
+                return true
+            }
+            let runs = engine.runs
+            let coffee = CGPoint(x: ui.narrow ? 75 : 135, y: window.frame.height - 22)
+            try await mouse(.leftMouseDown, coffee)
+            try await mouse(.leftMouseUp, coffee)
+            ui.openProjectLink(.repository)
+            ui.openProjectLink(.downloads)
+            guard opened == [
+                "https://buymeacoffee.com/dongkkase",
+                "https://github.com/dongkkase/RunDeck",
+                "https://github.com/dongkkase/RunDeck/releases/latest"
+            ], ui.screen == .list, engine.runs == runs else {
+                print("Project link verification failed at width \(window.frame.width)")
+                throw CocoaError(.userCancelled)
+            }
+            print("Verified coffee button and project links at width \(window.frame.width)")
+        }
+
+        if CommandLine.arguments.contains("--check-appearance") {
+            // Exercise the native material even when the current desktop uses Reduce Transparency.
+            let glassHost = NSHostingView(rootView: GlassPanel(reduceTransparency: false))
+            glassHost.frame = host.bounds
+            host.addSubview(glassHost)
+            glassHost.layoutSubtreeIfNeeded()
+            func hasMaterial(_ view: NSView) -> Bool {
+                #if compiler(>=6.2)
+                if #available(macOS 26, *), view is NSGlassEffectView { return !view.bounds.isEmpty }
+                #endif
+                if view is NSVisualEffectView { return !view.bounds.isEmpty }
+                return view.subviews.contains(where: hasMaterial)
+            }
+            guard hasMaterial(glassHost) else {
+                print("Missing glass material")
+                throw CocoaError(.userCancelled)
+            }
+            glassHost.removeFromSuperview()
+            print("Verified native material. Reduce transparency:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+            let area = NSRect(x: -4600, y: -4100, width: 1300, height: 950)
+            func position() { window.position(below: area.midX, in: area) }
+            func resize(_ size: NSSize) async throws {
+                let start = window.frame
+                let from = CGPoint(x: start.width - 11, y: start.height - 11)
+                let to = CGPoint(x: size.width - 11, y: size.height - 11)
+                try await mouse(.leftMouseDown, from)
+                try await mouse(.leftMouseDragged, to)
+                try await mouse(.leftMouseUp, to)
+                guard window.frame.size == size, ui.panelSize == size, host.bounds.size == size,
+                      window.preferences.size == size, window.frame.maxY == start.maxY else {
+                    print("Resize failed: \(start) to \(size), frame \(window.frame), host \(host.bounds), saved \(String(describing: window.preferences.size))")
+                    throw CocoaError(.userCancelled)
+                }
+            }
+            guard window.preferences.size == nil, window.preferences.theme == .dark else { throw CocoaError(.userCancelled) }
+            let examples: [(String, CommandIcon, String)] = [
+                ("iOS 빌드", .build, "xcodebuild -scheme Reader"),
+                ("Android 설치", .android, "./gradlew installDebug"),
+                ("시뮬레이터", .simulator, "open -a Simulator"),
+                ("구독 미리보기", .premium, "./preview.command"),
+                ("환경변수", .sliders, "./config.sh"),
+                ("서버 실행", .server, "npm run dev"),
+                ("테스트", .tests, "swift test"),
+                ("배포", .deploy, "./release.sh")
+            ]
+            for (name, icon, script) in examples.reversed() {
+                try engine.save(DeckCommand(name: name, script: script, icon: icon), groupName: "Reader")
+            }
+            ui.showList(history: false)
+            ui.switchLayout(.smallGrid)
+            position()
+            for theme in [PanelTheme.light, .system, .glass, .dark] {
+                let frame = window.frame
+                window.preferences.theme = theme
+                window.applyTheme(theme)
+                try await capture("theme-\(theme.rawValue)", fit: false)
+                guard frame == window.frame, ui.theme == theme,
+                      PanelPreferences(defaults: defaults).theme == theme else { throw CocoaError(.userCancelled) }
+            }
+            window.applyTheme(.light)
+            try await resize(PanelPreset.large.size!)
+            let wide = window.frame
+            try await capture("size-large", fit: false)
+            try await checkProjectLinks()
+            ui.switchLayout(.grid)
+            try await capture("size-large-grid", fit: false)
+            guard wide == window.frame, ui.layout.columns(for: ui.panelSize.width) == 4 else { throw CocoaError(.userCancelled) }
+            window.position(below: area.midX, in: NSRect(x: area.minX, y: area.minY, width: 750, height: 550))
+            guard window.frame.size == NSSize(width: 750, height: 550), window.preferences.size == wide.size else {
+                throw CocoaError(.userCancelled)
+            }
+            position()
+            guard window.frame.size == wide.size else { throw CocoaError(.userCancelled) }
+            try await resize(PanelView.minimumSize)
+            let small = window.frame
+            try await capture("size-small-grid", fit: false)
+            ui.switchLayout(.list)
+            try await capture("size-small-list", fit: false)
+            try await checkProjectLinks()
+            ui.edit(DeckCommand(name: "iOS 빌드", script: "xcodebuild -scheme Reader", icon: .build))
+            let initial = ui.draft
+            try await capture("size-small-editor", fit: false)
+            press("i", command: true)
+            try await capture("size-small-icons", fit: false)
+            ui.iconPicker.query = "프리미엄"
+            guard ui.iconPicker.cursor == .premium else { throw CocoaError(.userCancelled) }
+            ui.iconPicker.category = .devices
+            press("\r", code: 36)
+            guard ui.iconPickerOpen, ui.iconPicker.cursor == nil else { throw CocoaError(.userCancelled) }
+            try await capture("icons-empty", fit: false)
+            ui.iconPicker.category = nil
+            ui.iconPicker.tint = .green
+            press("", code: 53)
+            guard ui.draft == initial else { throw CocoaError(.userCancelled) }
+            press("i", command: true)
+            ui.iconPicker.query = "구독"
+            ui.iconPicker.tint = .indigo
+            try await capture("icons-search", fit: false)
+            ui.iconPicker.query = "premium"
+            press("\r", code: 36)
+            guard ui.draft.icon == .premium, ui.draft.iconTint == .indigo else { throw CocoaError(.userCancelled) }
+            try await capture("icons-tint", fit: false)
+            press("i", command: true)
+            try await capture("icons-scrolled", fit: false)
+            press("", code: 53)
+            press("s", command: true)
+            guard engine.command(initial.id)?.icon == .premium, window.frame == small else { throw CocoaError(.userCancelled) }
+            ui.editGroup(engine.groups[0])
+            press("i", command: true)
+            ui.iconPicker.category = .media
+            ui.iconPicker.tint = .orange
+            press("", code: 124)
+            press("\r", code: 36)
+            guard ui.groupDraft.icon == .music, ui.groupDraft.iconTint == .orange else { throw CocoaError(.userCancelled) }
+            try await capture("size-small-group", fit: false)
+            press("s", command: true)
+            ui.switchLayout(.smallGrid)
+            try await capture("size-small-tiles", fit: false)
+            let test = try engine.start(DeckCommand(name: "로그 테스트", script: "printf 'RunDeck test\\nSuccess\\n'", icon: .success))
+            for _ in 0..<100 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+            ui.showLog(test)
+            try await capture("log-light", fit: false)
+            window.applyTheme(.dark)
+            try await capture("log-dark", fit: false)
+            guard window.frame == small else { throw CocoaError(.userCancelled) }
+            window.preferences.size = nil
+            ui.showList(history: false)
+            position()
+            guard window.frame.width == PanelView.size.width, window.preferences.size == nil else {
+                throw CocoaError(.userCancelled)
+            }
+            print("Verified panel grip, saved dimensions, screen limits, themes, filtering, tint, groups and logs")
+            window.orderOut(nil)
+            return
+        }
+
+        if CommandLine.arguments.contains("--check-input") {
+            for item in engine.commands { try engine.deleteCommand(item.id) }
+            for group in engine.groups { try engine.deleteGroup(group.id) }
+            // Keep the per-user macOS temporary directory out of public demo screenshots.
+            let demo = URL(fileURLWithPath: "/tmp/RunDeck-\(UUID().uuidString.prefix(8))", isDirectory: true)
+            try fm.createDirectory(at: demo, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? fm.removeItem(at: demo) }
+            let project = demo.appendingPathComponent("Reader", isDirectory: true)
+            try fm.createDirectory(at: project, withIntermediateDirectories: false)
+            let file = project.appendingPathComponent("install.command")
+            try """
+            #!/bin/bash
+            python3 -c '
+            import curses
+            def run(screen):
+                items = ["iPhone 16 Pro | 실기기 · USB | 연결됨", "iPad Pro | 실기기 · Wi-Fi | 연결됨",
+                         "iPhone 16 | 시뮬레이터 | 실행 중", "iPhone 15 | 시뮬레이터 | 선택 시 부팅",
+                         "iPhone 15 Pro | 시뮬레이터 | 선택 시 부팅", "iPad Air | 시뮬레이터 | 선택 시 부팅"]
+                i = 0
+                while True:
+                    screen.erase()
+                    screen.addstr(0,0,"설치할 기기 선택",curses.A_BOLD)
+                    screen.addstr(1,0,"↑/↓ 이동 · Enter 선택 · Esc/q 취소")
+                    for j,item in enumerate(items):
+                        screen.addstr(j+3,0,("> " if i==j else "  ")+str(j+1)+". "+item,curses.A_REVERSE|curses.A_BOLD if i==j else 0)
+                    screen.addstr(11,0,str(i+1)+"/6 · Home/End 처음/끝",curses.A_DIM)
+                    screen.refresh()
+                    key=screen.get_wch()
+                    if key==curses.KEY_DOWN: i=(i+1)%len(items)
+                    if key==curses.KEY_UP: i=(i-1)%len(items)
+                    if key in ("\\r","\\n"): return items[i]
+                    if key in ("q","\\x1b"): raise SystemExit(130)
+            print("기기를 확인합니다.")
+            print("선택",curses.wrapper(run))'
+            """.write(to: file, atomically: true, encoding: .utf8)
+            let command = DeckCommand(name: "iOS 실기기 설치", directory: project.path,
+                                      script: "bash ./install.command ios free", shell: .bash, icon: .phone)
+            let reply = DeckCommand(name: "테스트 빌드", directory: project.path,
+                                    script: "printf '빌드 이름을 입력하세요: '; read -r label; echo \"$label\"", shell: .bash, icon: .build)
+            try engine.save(command, groupName: "개발")
+            try engine.save(reply, groupName: "개발")
+            var notices: [UUID] = []
+            var cleared: [UUID] = []
+            engine.onInputChange = { run, state in
+                if let state {
+                    let message = CompletionAlerts.inputNotification(run, title: state.title)
+                    precondition(message.content.title.contains(run.command.name))
+                    precondition(!message.content.body.contains(run.command.script))
+                    precondition(CompletionAlerts.runID(for: message.identifier) == run.id)
+                    notices.append(run.id)
+                } else {
+                    cleared.append(run.id)
+                }
+            }
+            let menuID = try engine.start(command)
+            let inputID = try engine.start(reply)
+            defer { engine.active.forEach { engine.stop($0.id) } }
+            ui.visible = false
+            for _ in 0..<100 where engine.waiting.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+            guard engine.waiting.count == 2, Set(notices) == [menuID, inputID] else {
+                print("Request count \(engine.waiting.count), notifications \(notices.count)")
+                throw CocoaError(.userCancelled)
+            }
+            ui.visible = true
+            ui.showList(history: false)
+            try await capture("input-list")
+            press("2", command: true)
+            try await capture("input-grid")
+            press("3", command: true)
+            try await capture("input-compact")
+            ui.showWaiting()
+            precondition(ui.history && ui.filter == .waiting && ui.sections.flatMap(\.rows).count == 2)
+            try await capture("input-waiting", fit: false)
+            let notification = CompletionAlerts.inputNotification(engine.run(menuID)!, title: "선택 대기")
+            ui.showLog(CompletionAlerts.runID(for: notification.identifier)!)
+            try await capture("input-menu", fit: false)
+            press("", code: 125)
+            try await capture("input-menu-down", fit: false)
+            guard case .menu(let screen) = engine.inputRequests[menuID], screen.selectedIndex == 4,
+                  notices.count == 2 else { throw CocoaError(.userCancelled) }
+            let fourth = CGPoint(x: 240, y: 248)
+            try await mouse(.leftMouseDown, fourth)
+            try await mouse(.leftMouseUp, fourth)
+            try await Task.sleep(for: .milliseconds(160))
+            guard case .menu(let clicked) = engine.inputRequests[menuID], clicked.selectedIndex == 6,
+                  notices.count == 2, engine.waiting.count == 2 else {
+                print("Numbered row click did not move to item 4")
+                throw CocoaError(.userCancelled)
+            }
+            press("", code: 126)
+            press("", code: 126)
+            try await Task.sleep(for: .milliseconds(140))
+            press("\r", code: 36)
+            for _ in 0..<100 where engine.run(menuID)?.status == .running { try await Task.sleep(for: .milliseconds(30)) }
+            let transcript = try LogReader.read(engine.logURL(menuID))?.text
+            guard transcript?.contains("선택 iPad Pro") == true, engine.waiting.count == 1, cleared == [menuID] else {
+                throw CocoaError(.userCancelled)
+            }
+            try await capture("input-finished", fit: false)
+            ui.showWaiting()
+            precondition(ui.screen == .log(inputID))
+            try await capture("input-line", fit: false)
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
+                print("The input field did not become first responder")
+                throw CocoaError(.userCancelled)
+            }
+            editor.insertText("릴리즈 후보", replacementRange: NSRange(location: NSNotFound, length: 0))
+            try await Task.sleep(for: .milliseconds(100))
+            let send = CGPoint(x: 600, y: window.frame.height - 66)
+            try await mouse(.leftMouseDown, send)
+            try await mouse(.leftMouseUp, send)
+            for _ in 0..<100 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+            let answer = try LogReader.read(engine.logURL(inputID))?.text ?? ""
+            guard engine.waiting.isEmpty && engine.active.isEmpty && cleared == [menuID, inputID],
+                  answer.contains("릴리즈 후보") else { throw CocoaError(.userCancelled) }
+            let cancelID = try engine.start(command)
+            ui.showLog(cancelID)
+            for _ in 0..<100 where engine.waiting.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+            press("q", code: 12)
+            for _ in 0..<100 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+            guard engine.run(cancelID)?.status == .stopped, engine.unreadFailures.isEmpty,
+                  engine.waiting.isEmpty else { throw CocoaError(.userCancelled) }
+            print("Verified two background prompts, input notification routing, keyboard menu, line response and clearing")
+            window.orderOut(nil)
+            return
+        }
+
+        func openContextMenu(_ id: UUID, control: Bool = false, captureAs name: String) async throws {
+            guard let rect = ui.drag.frames[.command(id)],
+                  let viewport = ui.drag.frames[.viewport], rect.intersects(viewport) else {
+                print("Missing target for \(name)")
+                throw CocoaError(.fileReadUnknown)
+            }
+            let visible = rect.intersection(viewport)
+            let point = CGPoint(x: visible.midX, y: visible.midY)
+            let runs = engine.runs
+            if control {
+                try await mouse(.leftMouseDown, point, modifiers: .control)
+                try await mouse(.leftMouseUp, point, modifiers: .control)
+            } else {
+                try await mouse(.rightMouseDown, point)
+                try await mouse(.rightMouseUp, point)
+            }
+            try await capture(name)
+            let menu = ui.actionFrame
+            print("\(name) click \(point) menu \(menu)")
+            guard ui.actionsOpen, ui.currentRow?.id == id, engine.runs == runs,
+                  host.bounds.insetBy(dx: 9, dy: 9).contains(menu),
+                  menu.minY <= point.y, menu.maxY >= point.y,
+                  min(abs(menu.minX - point.x), abs(menu.maxX - point.x)) <= 6 else {
+                throw CocoaError(.userCancelled)
+            }
+            press("", code: 53)
+            for _ in 0..<20 where !ui.actionFrame.isNull {
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            precondition(!ui.actionsOpen && ui.actionFrame.isNull)
+        }
+
+        func checkNavigation(_ name: String) async throws {
+            let previousSelection = ui.selection
+            defer { ui.selection = previousSelection }
+            let frame = window.frame
+            let content = host.frame
+            let topLeft = CGPoint(x: frame.minX, y: frame.maxY)
+            func check(_ step: String) throws {
+                guard window.frame == frame, host.frame == content, ui.panelHeight == frame.height else {
+                    print("Window moved during \(step): \(frame) -> \(window.frame), content \(content) -> \(host.frame)")
+                    throw CocoaError(.userCancelled)
+                }
+            }
+            let plus = CGPoint(x: 626, y: 30)
+            try await mouse(.leftMouseDown, plus)
+            try await mouse(.leftMouseUp, plus)
+            guard ui.screen == .editor else { throw CocoaError(.userCancelled) }
+            try await capture("editor-\(name)", fit: false)
+            try check("add")
+            if ui.layout == .smallGrid {
+                press("i", command: true)
+                try await capture("icons-compact", fit: false)
+                try check("choose icon")
+                press("", code: 53)
+            }
+            press("", code: 53)
+            try await Task.sleep(for: .milliseconds(120))
+            try check("cancel")
+            press("e", command: true)
+            guard ui.screen == .editor else { throw CocoaError(.userCancelled) }
+            try await Task.sleep(for: .milliseconds(120))
+            try check("edit")
+            press("", code: 53)
+            press("g", command: true)
+            ui.groupDraft.name = "창 크기 테스트"
+            let groupID = ui.groupDraft.id
+            try await Task.sleep(for: .milliseconds(150))
+            try check("new group")
+            press("s", command: true)
+            try await Task.sleep(for: .milliseconds(160))
+            guard ui.screen == .list, engine.group(groupID) != nil else { throw CocoaError(.userCancelled) }
+            try check("save group")
+            try engine.deleteGroup(groupID)
+            try await Task.sleep(for: .milliseconds(120))
+            try check("delete group")
+            print("Stable \(name) at \(topLeft) size \(frame.size) for add, edit, cancel and save")
+        }
+
+        func checkMoreButton(_ id: UUID, trailingOffset: CGFloat) async throws {
+            let rect = ui.drag.frames[.command(id)]!
+            ui.previewHoveredRow = id
+            try await Task.sleep(for: .milliseconds(110))
+            let point = CGPoint(x: rect.maxX - trailingOffset, y: ui.layout == .list ? rect.midY : rect.minY + 22.5)
+            try await mouse(.leftMouseDown, point)
+            try await mouse(.leftMouseUp, point)
+            ui.previewHoveredRow = nil
+            try await Task.sleep(for: .milliseconds(100))
+            guard ui.actionsOpen, ui.currentRow?.id == id, abs(ui.actionFrame.maxX - point.x + 5) < 1 else {
+                try await capture("context-error")
+                print("More button error \(ui.layout) at \(point) menu \(ui.actionFrame)")
+                throw CocoaError(.userCancelled)
+            }
+            press("", code: 53)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        func drag(_ source: UUID, group: Bool = false, onto target: DropZone, after: Bool = false, cancel: Bool = false,
+                  captureAs name: String? = nil) async throws {
+            let zone: DropZone = group ? .heading(source) : .command(source)
+            guard let from = ui.drag.frames[zone], let to = ui.drag.frames[target] else {
+                print("Missing drag frame. Source \(source), target \(target). Frames \(ui.drag.frames)")
+                throw CocoaError(.fileReadUnknown)
+            }
+            let start = CGPoint(x: from.midX, y: from.midY)
+            var end = CGPoint(x: to.midX, y: to.midY)
+            if case .command = target {
+                if ui.layout == .list { end.y += to.height * (after ? 0.25 : -0.25) }
+                else { end.x += to.width * (after ? 0.25 : -0.25) }
+            }
+            let previous = engine.commands
+            let initialRuns = engine.runs
+            try await mouse(.leftMouseDown, start)
+            try await mouse(.leftMouseDragged, CGPoint(x: start.x + 12, y: start.y + 3))
+            try await mouse(.leftMouseDragged, end)
+            guard ui.drag.preview?.item.id == source, ui.drag.preview?.target != nil else {
+                print("Drag failed for \(ui.layout) from \(start) to \(end)")
+                print("Preview: \(String(describing: ui.drag.preview)), viewport: \(String(describing: ui.drag.frames[.viewport]))")
+                print("Target: \(String(describing: ui.drag.frames[target])), bounds: \(host.bounds), window: \(window.frame)")
+                throw CocoaError(.userCancelled)
+            }
+            if let name { try await capture(name, fit: false) }
+            if cancel { press("", code: 53) }
+            try await mouse(.leftMouseUp, end)
+            precondition(ui.drag.preview == nil && engine.runs == initialRuns && ui.screen == .list)
+            if cancel { precondition(engine.commands == previous) }
+        }
+
+        try await capture("commands")
+        try await checkProjectLinks()
+        press("n", command: true)
+        let command = DeckCommand(name: "로그 출력 테스트", script: "printf 'RunDeck\\n'; sleep 1; echo 'stderr test' >&2; exit 23",
+                                  icon: .tests, pinned: true)
+        ui.draft = command
+        try await capture("editor")
+        let missing = CommandIcon.allCases.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil }
+        print("Icon samples: \(CommandIcon.allCases.count), missing: \(missing)")
+        precondition(missing.isEmpty && IconSection.all.flatMap(\.icons) == CommandIcon.allCases)
+        let iconButton = CGPoint(x: 48, y: 121)
+        try await mouse(.leftMouseDown, iconButton)
+        try await mouse(.leftMouseUp, iconButton)
+        precondition(ui.iconPickerOpen)
+        try await capture("icon-palette")
+        let hammer = CGPoint(x: 124, y: 147)
+        try await mouse(.leftMouseDown, hammer)
+        try await mouse(.leftMouseUp, hammer)
+        precondition(!ui.iconPickerOpen && ui.draft.icon == .build)
+        press("i", command: true)
+        press("", code: 125)
+        precondition(ui.iconPicker.cursor == .editor)
+        press("", code: 53)
+        precondition(!ui.iconPickerOpen && ui.draft.icon == .build)
+        press("i", command: true)
+        press("", code: 124)
+        press("\r", code: 36)
+        precondition(!ui.iconPickerOpen && ui.draft.icon == .tests)
+        print("Icon chooser clicks, keyboard navigation and cancellation verified")
+        press("s", command: true)
+        precondition(engine.command(command.id) == command)
+        press("k", command: true)
+        try await capture("actions")
+        press("", code: 53)
+        press("\r", code: 36)
+        guard case .log(let id) = ui.screen else { throw CocoaError(.userCancelled) }
+        try await capture("running")
+        ui.visible = false
+        try await Task.sleep(for: .seconds(1.5))
+        precondition(engine.run(id)?.exitCode == 23 && engine.unreadFailures.count == 1)
+        ui.visible = true
+        ui.showList(history: false)
+        try await capture("failure")
+        press("2", command: true)
+        try await capture("grid-failure")
+        press("3", command: true)
+        try await capture("compact-failure")
+        press("1", command: true)
+        press("y", command: true)
+        try await capture("history")
+        press("2", command: true)
+        try await capture("history-grid")
+        precondition(engine.layout == .list && engine.historyLayout == .grid)
+        press("3", command: true)
+        try await capture("history-compact")
+        try await openContextMenu(id, captureAs: "context-history")
+        press("\r", code: 36)
+        precondition(engine.unreadFailures.isEmpty)
+        try await capture("log")
+        press("f", command: true)
+        try await capture("find")
+        press("", code: 53)
+        precondition(ui.screen == .log(id) && !ui.findingLog)
+
+        ui.showList(history: false)
+        for item in engine.commands { try engine.deleteCommand(item.id) }
+        for group in engine.groups { try engine.deleteGroup(group.id) }
+        let examples: [(String, String, CommandIcon)] = [
+            ("테스트 앱 실행", "npm run dev", .app),
+            ("Mac 앱 빌드", "npm run build", .build),
+            ("iOS 실기기 빌드", "bash '실기기 빌드.command'", .phone),
+            ("테스트 서버 실행", "npm run dev", .server),
+            ("단위 테스트", "swift test", .tests),
+            ("Python 스크립트", "python3 main.py", .python),
+            ("릴리즈 빌드", "swift build -c release", .build),
+            ("리소스 확인", "ls -lh Resources", .folder)
+        ]
+        for (index, item) in examples.enumerated().reversed() {
+            let sample = DeckCommand(name: item.0, directory: index < 2 ? "~/Projects/BookManager" : "~/Projects/Ridibook",
+                                     script: item.1, icon: item.2, pinned: index == 0 || index == 2)
+            try engine.save(sample)
+        }
+        for name in ["북매니저", "리디북"] {
+            press("g", command: true)
+            ui.groupDraft.name = name
+            ui.namingGroup = false
+            ui.members = Set(engine.commands.filter { ($0.project == "BookManager") == (name == "북매니저") }.map(\.id))
+            if name == "북매니저" { try await capture("group-editor") }
+            press("s", command: true)
+            ui.chooseGroup(.all)
+        }
+        precondition(ui.sections.map { $0.rows.count } == [2, 6])
+        try await capture("projects")
+        let top = window.frame.maxY
+        let left = window.frame.minX
+        try await checkNavigation("list")
+        press("2", command: true)
+        precondition(ui.layout == .grid)
+        try await capture("grid")
+        precondition(window.frame.maxY == top && window.frame.minX == left)
+        try await checkNavigation("grid")
+        press("", code: 124)
+        precondition(ui.currentRow?.command.name == "Mac 앱 빌드")
+        press("", code: 125)
+        precondition(ui.currentRow?.command.name == "테스트 서버 실행")
+        press("", code: 125)
+        precondition(ui.currentRow?.command.name == "릴리즈 빌드")
+        press("", code: 123)
+        precondition(ui.currentRow?.command.name == "Python 스크립트")
+        press("", code: 126)
+        precondition(ui.currentRow?.command.name == "iOS 실기기 빌드")
+        press("3", command: true)
+        precondition(ui.layout == .smallGrid)
+        try await capture("compact")
+        precondition(window.frame.maxY == top && window.frame.minX == left)
+        try await checkNavigation("compact")
+        press("", code: 124)
+        press("", code: 124)
+        press("", code: 124)
+        precondition(ui.currentRow?.command.name == "Python 스크립트")
+        press("", code: 126)
+        precondition(ui.currentRow?.command.name == "Mac 앱 빌드")
+        press("", code: 125)
+        press("", code: 123)
+        press("1", command: true)
+        precondition(ui.layout == .list && ui.currentRow?.command.name == "iOS 실기기 빌드")
+        ui.selection = nil
+        try engine.setCollapsed(true, groupID: engine.groups[0].id)
+        precondition(ui.currentRow?.command.name == "iOS 실기기 빌드")
+        try await capture("folded")
+        ui.query = "북매니저"
+        try await capture("search")
+        precondition(ui.sections.flatMap(\.visibleRows).count == 2)
+        ui.chooseGroup(.group(engine.groups[1].id))
+        try await capture("filtered")
+        press("n", command: true)
+        precondition(ui.draftGroupName == "리디북" && ui.draft.directory == "~/Projects/Ridibook")
+        press("", code: 53)
+        precondition(ui.screen == .list)
+        ui.chooseGroup(.all)
+        try engine.setCollapsed(false)
+        try await capture("move-start")
+        let first = ui.sections[0].rows[0].id
+        let second = ui.sections[0].rows[1].id
+        let third = ui.sections[1].rows[0].id
+        let last = ui.sections[1].rows.last!.id
+        var lastSample = engine.command(last)!
+        lastSample.confirm = true
+        try engine.save(lastSample, rememberDirectory: false)
+        try await openContextMenu(last, control: true, captureAs: "context-list-bottom")
+        try await checkMoreButton(last, trailingOffset: 61)
+        try await drag(first, onto: .command(second), after: true, captureAs: "move-list")
+        precondition(ui.sections[0].rows.map(\.id) == [second, first])
+        press("2", command: true)
+        try await capture("move-tiles")
+        try await openContextMenu(last, captureAs: "context-grid-right")
+        try await checkMoreButton(last, trailingOffset: 50.5)
+        try await drag(first, onto: .command(third), captureAs: "move-grid")
+        precondition(ui.sections[1].rows.first?.id == first)
+        var menuSample = engine.command(second)!
+        menuSample.confirm = true
+        try engine.save(menuSample, rememberDirectory: false)
+        press("3", command: true)
+        try await capture("move-small")
+        try await openContextMenu(second, captureAs: "context-compact-left")
+        press("k", command: true)
+        try await capture("context-keyboard")
+        let tile = ui.drag.frames[.command(second)]!
+        precondition(abs(ui.actionFrame.minX - tile.maxX - 6) <= 1)
+        let beforeDismiss = engine.runs
+        let outside = CGPoint(x: tile.midX, y: tile.midY)
+        try await mouse(.leftMouseDown, outside)
+        try await mouse(.leftMouseUp, outside)
+        guard !ui.actionsOpen, ui.currentRow?.id == second, engine.runs == beforeDismiss else {
+            print("Dismissal failed open=\(ui.actionsOpen), selected=\(String(describing: ui.currentRow?.id)), expected=\(second)")
+            throw CocoaError(.userCancelled)
+        }
+        // The offscreen panel does not receive pointer-enter notifications.
+        // Reveal the hover controls and send a real click to the ellipsis.
+        let morePoint = CGPoint(x: tile.minX + 14.5, y: tile.minY + 14.5)
+        ui.previewHoveredRow = second
+        try await capture("context-hover")
+        try await mouse(.leftMouseDown, morePoint)
+        try await mouse(.leftMouseUp, morePoint)
+        ui.previewHoveredRow = nil
+        try await capture("context-ellipsis")
+        guard ui.actionsOpen, abs(ui.actionFrame.minX - morePoint.x - 5) < 1, ui.currentRow?.id == second,
+              let index = ui.actions(for: ui.currentRow).firstIndex(where: { $0.title == "편집" }) else {
+            print("Ellipsis failed at \(morePoint), menu \(ui.actionFrame)")
+            throw CocoaError(.userCancelled)
+        }
+        let editPoint = CGPoint(x: ui.actionFrame.midX, y: ui.actionFrame.minY + 49 + CGFloat(index * 32))
+        try await mouse(.leftMouseDown, editPoint)
+        try await mouse(.leftMouseUp, editPoint)
+        guard ui.screen == .editor, ui.draft.id == second, !ui.actionsOpen, engine.runs == beforeDismiss else {
+            print("Edit from context menu failed at \(editPoint)")
+            throw CocoaError(.userCancelled)
+        }
+        press("", code: 53)
+        try await Task.sleep(for: .milliseconds(180))
+        print("Context menus verified for all three layouts, history, Control-click and keyboard")
+        try await drag(first, onto: .command(third), after: true, cancel: true)
+        try await drag(first, onto: .command(third), after: true)
+        precondition(ui.sections[1].rows[1].id == first)
+        press("g", command: true)
+        ui.groupDraft.name = "테스트 도구"
+        press("i", command: true)
+        press("", code: 124)
+        precondition(ui.iconPicker.cursor == .terminal)
+        press("", code: 123)
+        precondition(ui.iconPicker.cursor == .moon)
+        press("", code: 125)
+        press("", code: 123)
+        press("", code: 123)
+        press("\r", code: 36)
+        precondition(ui.groupDraft.icon == .tools)
+        precondition(ui.members.isEmpty && ui.namingGroup)
+        try await capture("new-group")
+        press("s", command: true)
+        precondition(ui.sections.count == 3 && ui.sections[2].rows.isEmpty)
+        let empty = ui.groupDraft.id
+        try await capture("empty-group", fit: false)
+        try await drag(first, onto: .groupBody(empty), captureAs: "move-empty")
+        precondition(engine.command(first)?.groupID == empty)
+        try await capture("moved")
+        try await drag(first, onto: .heading(engine.groups[0].id))
+        precondition(ui.sections[0].rows.map(\.id) == [second, first])
+        let order = engine.groups.map(\.id)
+        let commands = engine.commands
+        try await Task.sleep(for: .milliseconds(130))
+        try await drag(empty, group: true, onto: .heading(order[0]), captureAs: "move-group")
+        precondition(engine.groups.map(\.id) == [empty, order[0], order[1]])
+        try await Task.sleep(for: .milliseconds(130))
+        try await drag(empty, group: true, onto: .heading(order[1]))
+        precondition(engine.groups.map(\.id) == order && engine.commands == commands)
+        try await Task.sleep(for: .milliseconds(130))
+        try await drag(order[1], group: true, onto: .heading(order[0]), captureAs: "move-populated-group")
+        precondition(ui.sections[0].rows.count == 6 && ui.sections[1].rows.count == 2)
+        try await Task.sleep(for: .milliseconds(130))
+        try await drag(order[1], group: true, onto: .heading(order[0]))
+        precondition(engine.groups.map(\.id) == order && engine.commands == commands)
+        print("Group reorder verified")
+        // A plain click must still trigger the primary action, without running the example.
+        var safe = engine.command(first)!
+        safe.confirm = true
+        try engine.save(safe)
+        try await Task.sleep(for: .milliseconds(100))
+        let cell = ui.drag.frames[.command(first)]!
+        let clickPoint = CGPoint(x: cell.midX, y: cell.midY)
+        try await mouse(.leftMouseDown, clickPoint)
+        try await mouse(.leftMouseUp, clickPoint)
+        precondition(ui.prompt != nil)
+        ui.prompt = nil
+        print("Drag, cancellation, empty group, and click verified")
+        let stopTest = DeckCommand(name: "작업 중지 테스트", script: "echo '준비 완료'; sleep 30", icon: .tests)
+        try engine.save(stopTest, groupName: "북매니저")
+        ui.chooseGroup(.group(engine.groups[0].id))
+        for (key, name) in [("1", "stop-list"), ("2", "stop-grid"), ("3", "stop-small")] {
+            press(key, command: true)
+            let current = engine.command(stopTest.id)!
+            let runID = try engine.start(current)
+            try await capture(name)
+            let rect = ui.drag.frames[.command(current.id)]!
+            let button: CGPoint
+            switch ui.layout {
+            case .list: button = CGPoint(x: rect.maxX - 41, y: rect.midY)
+            case .grid: button = CGPoint(x: rect.maxX - 23, y: rect.minY + 23)
+            case .smallGrid: button = CGPoint(x: rect.minX + 16, y: rect.minY + 16)
+            }
+            try await mouse(.leftMouseDown, button)
+            try await mouse(.leftMouseUp, button)
+            for _ in 0..<100 where engine.run(runID)?.status == .running {
+                try await Task.sleep(for: .milliseconds(35))
+            }
+            guard engine.run(runID)?.status == .stopped, ui.screen == .list else {
+                engine.stop(runID)
+                print("Stop failed in \(name) at \(button)")
+                throw CocoaError(.userCancelled)
+            }
+            print("\(name) stopped without navigation")
+        }
+        ui.chooseGroup(.all)
+        press("1", command: true)
+        for i in 1...15 {
+            try engine.save(DeckCommand(name: "스크롤 테스트 \(i)", script: "true"), groupName: "테스트 도구")
+        }
+        try await capture("long-list")
+        guard let start = ui.drag.frames[.command(stopTest.id)], let area = ui.drag.frames[.viewport] else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let bottom = CGPoint(x: area.midX, y: area.maxY - 8)
+        try await mouse(.leftMouseDown, CGPoint(x: start.midX, y: start.midY))
+        try await mouse(.leftMouseDragged, CGPoint(x: start.midX, y: start.midY + 10))
+        try await mouse(.leftMouseDragged, bottom)
+        try await Task.sleep(for: .milliseconds(600))
+        let scrolled = ui.drag.frames[.command(stopTest.id)]?.midY ?? -100
+        print("Scroll movement: \(start.midY - scrolled)")
+        guard scrolled < start.midY - 50 else { throw CocoaError(.userCancelled) }
+        press("", code: 53)
+        try await mouse(.leftMouseUp, bottom)
+        precondition(engine.command(stopTest.id)?.groupID == order[0])
+        let localIcon = URL(fileURLWithPath: fm.currentDirectoryPath)
+            .appendingPathComponent(".build/RunDeck.iconset/icon_256x256.png")
+        if fm.fileExists(atPath: localIcon.path) {
+            ui.chooseGroup(.group(order[0]))
+            ui.edit(stopTest)
+            ui.draftGroupName = "북매니저"
+            try ui.importIcon(from: localIcon)
+            let iconID = ui.draft.customIconID!
+            let invalid = temporary.appendingPathComponent("wrong.png")
+            try Data("broken".utf8).write(to: invalid)
+            do {
+                try ui.importIcon(from: invalid)
+                preconditionFailure("Accepted invalid image")
+            } catch {
+                precondition(ui.draft.customIconID == iconID)
+            }
+            try await capture("custom-icon-editor")
+            press("s", command: true)
+            precondition(ui.image(for: iconID) != nil && fm.fileExists(atPath: engine.iconURL(iconID).path))
+            press("2", command: true)
+            ui.chooseGroup(.group(order[0]))
+            try await capture("custom-icon")
+        }
+        window.orderOut(nil)
+    }
+}
+#endif
