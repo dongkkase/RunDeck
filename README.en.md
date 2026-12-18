@@ -1,21 +1,18 @@
-<p align="center">
-    <img src="docs/app-icon.png" width="96" height="96" alt="RunDeck">
-</p>
-
-# RunDeck
-
-**Run builds, tests and scripts from the macOS menu bar.** Save a command with its working directory and launch it with a click. Close the panel while the command runs. Click an input request or a completion notification to return to that run and its output.
+# <img src="docs/app-icon.png" width="44" height="44" alt=""> RunDeck
 
 **[Download for macOS](https://github.com/dongkkase/RunDeck/releases/latest/download/RunDeck-macOS-universal.zip)** · [Releases and SHA-256](https://github.com/dongkkase/RunDeck/releases/latest) · [Buy Me a Coffee](https://buymeacoffee.com/dongkkase) · [한국어 안내](README.md)
+
+**Run builds, tests and scripts from the macOS menu bar.** Save a command with its working directory and launch it with a click. Close the panel while the command runs. Click an input request or a completion notification to return to that run and its output.
 
 macOS 14 or later · Apple Silicon and Intel · Korean interface
 
 > **Before you install**
+>
 > RunDeck 1.3.1 is signed with a Developer ID. It has not been notarized by Apple, so macOS may block the downloaded app. Read [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
 
-![Compact command grid grouped by project](docs/compact.png)
+![RunDeck with a compact grid of commands grouped by project](docs/social-preview.png)
 
-[Command list](docs/list.png) · [Grid](docs/grid.png) · [Editor](docs/editor.png) · [Icons](docs/icons.png) · [Failed run](docs/log.png)
+[Command list](docs/list.png) · [Grid](docs/grid.png) · [Compact grid](docs/compact.png) · [Editor](docs/editor.png) · [Icons](docs/icons.png) · [Failed run](docs/log.png)
 
 ## First run
 

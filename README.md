@@ -1,14 +1,10 @@
-<p align="center">
-    <img src="docs/app-icon.png" width="96" height="96" alt="RunDeck">
-</p>
+# <img src="docs/app-icon.png" width="44" height="44" alt=""> RunDeck
 
-# RunDeck
+**[macOS용 ZIP 다운로드](https://github.com/dongkkase/RunDeck/releases/latest/download/RunDeck-macOS-universal.zip)** · [릴리스와 SHA-256](https://github.com/dongkkase/RunDeck/releases/latest) · [커피 한 잔 후원하기](https://buymeacoffee.com/dongkkase) · [English guide](README.en.md)
 
 **Mac 메뉴바에서 프로젝트별 빌드, 테스트, 스크립트를 클릭 한 번으로 실행하세요.** 각 명령에 작업 폴더를 지정해 두면 터미널에서 매번 경로를 바꿀 필요가 없습니다. 창을 닫아도 실행은 계속되고, 입력 요청이나 실패 알림을 누르면 해당 로그가 열립니다.
 
-A macOS menu bar launcher for shell commands, builds and Python scripts, with live logs and interactive prompts. The app interface is in Korean. [Read the English guide](README.en.md).
-
-**[macOS용 ZIP 다운로드](https://github.com/dongkkase/RunDeck/releases/latest/download/RunDeck-macOS-universal.zip)** · [릴리스와 SHA-256](https://github.com/dongkkase/RunDeck/releases/latest) · [커피 한 잔 후원하기](https://buymeacoffee.com/dongkkase)
+A macOS menu bar launcher for shell commands, builds and Python scripts, with live logs and interactive prompts. The app interface is in Korean.
 
 macOS 14 이상 · Apple Silicon 및 Intel 공용 · 한국어 UI
 
@@ -16,9 +12,9 @@ macOS 14 이상 · Apple Silicon 및 Intel 공용 · 한국어 UI
 >
 > 1.3.1은 Developer ID로 서명했으며 Apple 공증은 받지 않았습니다. macOS가 다운로드한 앱의 실행을 차단할 수 있습니다. [Apple의 안전한 앱 실행 안내](https://support.apple.com/ko-kr/102445)를 확인하거나 [공개 소스에서 직접 빌드](#개발-및-다시-빌드)하세요.
 
-![작은 격자 보기에서 프로젝트별로 정리한 빌드와 테스트 명령](docs/compact.png)
+![RunDeck에서 프로젝트별 빌드와 테스트 명령을 작은 격자로 정리한 화면](docs/social-preview.png)
 
-[목록](docs/list.png) · [격자](docs/grid.png) · [명령 편집](docs/editor.png) · [그룹 편집](docs/group-editor.png) · [아이콘](docs/icons.png) · [기기 선택](docs/input-menu.png) · [실패 로그](docs/log.png)
+[목록](docs/list.png) · [격자](docs/grid.png) · [작은 격자](docs/compact.png) · [명령 편집](docs/editor.png) · [그룹 편집](docs/group-editor.png) · [아이콘](docs/icons.png) · [기기 선택](docs/input-menu.png) · [실패 로그](docs/log.png)
 
 ## 설치와 첫 실행
 
