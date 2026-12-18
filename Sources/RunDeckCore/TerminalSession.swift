@@ -144,7 +144,7 @@ final class TerminalSession: @unchecked Sendable {
             return Darwin.write(master, bytes.baseAddress, bytes.count - 1)
         }
         guard result == text.utf8.count else {
-            writeError = "터미널에 입력을 전송하지 못했습니다."
+            writeError = localized("Couldn’t send input to the terminal.")
             return false
         }
         return true

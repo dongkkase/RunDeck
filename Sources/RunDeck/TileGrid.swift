@@ -16,9 +16,9 @@ struct LayoutSwitcher: View {
 
     var body: some View {
         HStack(spacing: 1) {
-            option(.list, "list.bullet", "목록 보기 (⌘1)")
-            option(.grid, "square.grid.2x2", "격자 보기 (⌘2)")
-            option(.smallGrid, "square.grid.3x3.fill", "작은 격자 보기 (⌘3)")
+            option(.list, "list.bullet", localized("List View (⌘1)"))
+            option(.grid, "square.grid.2x2", localized("Grid View (⌘2)"))
+            option(.smallGrid, "square.grid.3x3.fill", localized("Compact Grid (⌘3)"))
         }
         .padding(3)
         .background(Theme.well, in: RoundedRectangle(cornerRadius: 8))
@@ -124,7 +124,7 @@ private struct Tile: View {
             .contentShape(shape)
         }
         .buttonStyle(MovableButtonStyle(item: row.history ? nil : .command(row.command)))
-        .help("\(logAction ? "로그 보기" : "실행") · \(command.shortPath)\n\(command.script)")
+        .help("\(logAction ? localized("View Log") : localized("Run")) · \(command.shortPath)\n\(command.script)")
         .background {
             shape.fill(Theme.ink.opacity(selected || hovering ? 0.07 : 0.035))
             shape.fill(
@@ -181,8 +181,8 @@ private struct Tile: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(engine.inputRequests[run.id]?.title ?? run.status.title) · 로그 보기")
-                    .help("\(run.status.title) · \(run.startedAt.formatted()) · 로그 보기")
+                    .accessibilityLabel(localized("\(engine.inputRequests[run.id]?.title ?? run.status.title) · View Log"))
+                    .help(localized("\(run.status.title) · \(run.startTimeText) · View Log"))
                     if !compact && run.status == .running {
                         StopRunButton(run: run)
                     }
@@ -240,7 +240,7 @@ private struct Tile: View {
 
     @ViewBuilder private var subtitle: some View {
         if row.history, let run = row.run {
-            Text(run.startedAt.formatted(.dateTime.month().day().hour().minute().second()))
+            Text(run.startTimeText)
                 .foregroundStyle(Theme.dim).font(.system(size: 11.5)).lineLimit(1)
         } else if ui.groupFilter == .favorites, let group = engine.group(row.command.groupID) {
             Label(group.name, systemImage: "square.stack.3d.up")

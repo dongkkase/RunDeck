@@ -46,7 +46,7 @@ struct PanelView: View {
                     if let run = engine.run(id) {
                         LogScreen(run: run).id(id)
                     } else {
-                        Button("실행 기록으로 돌아가기") { ui.showList(history: true) }
+                        Button(localized("Back to History")) { ui.showList(history: true) }
                     }
                 }
             }
@@ -79,7 +79,7 @@ struct PanelView: View {
                         .foregroundStyle(engine.warning == nil ? Theme.green : Theme.danger)
                     Text(message).font(.system(size: 12.5))
                     if engine.warning != nil {
-                        Glyph("xmark", "닫기", size: 23) { engine.warning = nil }
+                        Glyph("xmark", localized("Close"), size: 23) { engine.warning = nil }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -108,7 +108,7 @@ struct PanelView: View {
             }
         }
         .tint(Theme.accent)
-        .environment(\.locale, Locale(identifier: "ko_KR"))
+        .environment(\.locale, AppLanguage.current.locale)
     }
 
     private func confirmation(_ prompt: Prompt) -> some View {
@@ -123,7 +123,7 @@ struct PanelView: View {
             .frame(maxHeight: 115)
             HStack {
                 Spacer()
-                Button { ui.prompt = nil } label: { Text("취소").frame(width: 72, height: 30) }
+                Button { ui.prompt = nil } label: { Text(localized("Cancel")).frame(width: 72, height: 30) }
                     .buttonStyle(SoftButton(filled: true))
                 let color = prompt.destructive ? Theme.danger : Theme.accent
                 Button {
@@ -160,9 +160,9 @@ private struct ActionPalette: View {
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: item.icon).frame(width: 17)
-                        Text(item.title)
-                        Spacer()
-                        KeyCaps(item.keys)
+                        Text(item.title).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if !item.keys.isEmpty { KeyCaps(item.keys) }
                     }
                     .font(.system(size: 12.5))
                     .padding(.horizontal, 10)
@@ -176,7 +176,7 @@ private struct ActionPalette: View {
             }
         }
         .padding(6)
-        .frame(width: 251)
+        .frame(minWidth: 251, maxWidth: 290)
         .raisedSurface(radius: 12, shadow: 17)
     }
 }

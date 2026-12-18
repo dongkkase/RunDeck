@@ -97,7 +97,7 @@ struct MovableButtonStyle: PrimitiveButtonStyle {
                 .gesture(move.exclusively(before: click))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { configuration.trigger() }
-                .accessibilityHint("드래그하여 위치 변경")
+                .accessibilityHint(localized("Drag to reorder"))
         } else {
             Button(configuration).buttonStyle(.plain)
         }

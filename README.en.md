@@ -4,24 +4,26 @@
 
 **Run builds, tests and scripts from the macOS menu bar.** Save a command with its working directory and launch it with a click. Close the panel while the command runs. Click an input request or a completion notification to return to that run and its output.
 
-macOS 14 or later · Apple Silicon and Intel · Korean interface
+macOS 14 or later · Apple Silicon and Intel · English and Korean
 
 > **Before you install**
 >
-> RunDeck 1.3.1 is signed with a Developer ID. It has not been notarized by Apple, so macOS may block the downloaded app. Read [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
+> RunDeck 1.3.2 is signed with a Developer ID. It has not been notarized by Apple, so macOS may block the downloaded app. Read [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
 
-![RunDeck with a compact grid of commands grouped by project](docs/social-preview.png)
+![RunDeck with a compact grid of commands grouped by project](docs/en/social-preview.png)
 
-[Command list](docs/list.png) · [Grid](docs/grid.png) · [Compact grid](docs/compact.png) · [Editor](docs/editor.png) · [Icons](docs/icons.png) · [Failed run](docs/log.png)
+[Command list](docs/en/list.png) · [Grid](docs/en/grid.png) · [Compact grid](docs/en/compact.png) · [Editor](docs/en/editor.png) · [Icons](docs/en/icons.png) · [Failed run](docs/en/log.png)
 
 ## First run
 
+RunDeck checks the first language in your Mac’s preferred languages each time it starts. If Korean is first, RunDeck opens in Korean. All other languages use English, even if Korean appears further down the list. Changing the interface language leaves your saved command names, groups, scripts and logs intact.
+
 1. Extract the ZIP, move `RunDeck.app` to Applications and open it. When updating, finish active jobs and quit the old version before replacing the app. Your commands and logs are stored separately.
 2. Click the terminal icon in the menu bar. RunDeck lives there and has no Dock icon.
-3. Try **Mac 시스템 정보** to see a command run. A new library has five example commands for checking your Mac and tools. Projects and devices in the screenshots are examples.
-4. Press **⌘G** to create an empty group and click **+** beside its name. Enter a name, choose the directory with **선택** and type a command. For example, select a Swift package folder and enter `swift test`. Press **⌘S** to save.
+3. Try **Mac System Info** to see a command run. A new library has five example commands for checking your Mac and tools. Projects and devices in the screenshots are examples.
+4. Press **⌘G** to create an empty group and click **+** beside its name. Enter a name, choose the directory with **Choose…** and type a command. For example, select a Swift package folder and enter `swift test`. Press **⌘S** to save.
 5. Click a command or select it with the arrow keys and press **Return**. Click its stop button to stop a running command. Allow notifications to hear about results and input requests while the panel is hidden.
-6. Press **⌘L** for the latest log or **⌘Y** for the history. Choose **전체 → 실패** to show failed runs only.
+6. Press **⌘L** for the latest log or **⌘Y** for the history. Choose **All → Failed** to show failed runs only.
 
 <details>
 <summary>Verify the downloaded ZIP</summary>
@@ -39,16 +41,16 @@ Expect `RunDeck-macOS-universal.zip: OK`. If the checksum differs, discard the d
 ## Organize your commands
 
 - **Views** — Press **⌘1**, **⌘2** or **⌘3** for list, grid or compact grid. The command list and history remember separate layouts.
-- **Groups** — Drag commands to reorder them or [move them into a different group](docs/move-empty.png). To [reorder groups](docs/move-group.png), clear the search and drag their headings in **모든 그룹**. Press **Esc** to cancel a drag.
-- **Folders** — Use **최근 폴더** to choose from the ten most recent working directories. Adding a command to a group preselects a directory if all its commands share one.
+- **Groups** — Drag commands to reorder them or [move them into a different group](docs/en/move-empty.png). To [reorder groups](docs/en/move-group.png), clear the search and drag their headings in **All Groups**. Press **Esc** to cancel a drag.
+- **Folders** — Use **Recent** to choose from the ten most recent working directories. Adding a command to a group preselects a directory if all its commands share one.
 - **Icons** — Press **⌘I** in the editor to search 240 symbols by English or Korean keywords. Pick a tint or press **⌘O** to import an image, ICNS, ICO or a Mac app icon.
-- **Appearance** — Use the bottom-left **RunDeck** menu or right-click the menu bar icon. **테마** switches between [light](docs/theme-light.png), [dark](docs/theme-dark.png), system and [Liquid Glass](docs/theme-glass.png). Native glass requires macOS 26 or later. Drag the panel edges or use **창 크기** to choose a preset.
+- **Appearance** — Click **RunDeck** in the bottom-left corner to open the menu beside the button. You can also right-click the menu bar icon. **Theme** switches between [light](docs/en/theme-light.png), [dark](docs/en/theme-dark.png), system and [Liquid Glass](docs/en/theme-glass.png). Native glass requires macOS 26 or later. Drag the panel edges or use **Window Size** to choose a preset.
 
 ## Interactive commands
 
-When a command needs your attention, click the **입력 대기** badge. If several commands are waiting, choose one from the [waiting list](docs/input-waiting.png). Use the arrow keys and **Return** for a selection menu. For a [text prompt](docs/input-line.png), type a response and press **Return**.
+When a command needs your attention, click the **Input Needed** badge. If several commands are waiting, choose one from the [waiting list](docs/en/input-waiting.png). Use the arrow keys and **Return** for a selection menu. For a [text prompt](docs/en/input-line.png), type a response and press **Return**.
 
-![Example of choosing an iOS device with the arrow keys](docs/input-menu.png)
+![Example of choosing an iOS device with the arrow keys](docs/en/input-menu.png)
 
 Try this in a new command to test a text prompt.
 
@@ -56,13 +58,13 @@ Try this in a new command to test a text prompt.
 printf 'Build name: ' && read -r name && printf 'Selected build: %s\n' "$name"
 ```
 
-Choose **자동 감지** for automatic detection, **항상 대화형** to always allocate a terminal or **로그 전용** for output only. Prompt detection can miss some tools. Open the active log to respond manually. The terminal has 82 columns and 12 rows, with limited support for full-screen programs.
+Choose **Detect Automatically** for automatic detection, **Always Interactive** to always allocate a terminal or **Log Only** for output only. Prompt detection can miss some tools. Open the active log to respond manually. The terminal has 82 columns and 12 rows, with limited support for full-screen programs.
 
 ## Logs and privacy
 
-- Commands run with your user account’s permissions. Review the working directory and script. Enable **실행 전 확인** to ask for confirmation before a sensitive action.
+- Commands run with your user account’s permissions. Review the working directory and script. Enable **Confirm before running** to ask for confirmation before a sensitive action.
 - The log combines standard output and standard error. Exit code zero counts as success. Connect steps with `&&` when every step must succeed. Using `open` records the launch result. Run an app’s executable directly to capture its output.
-- The viewer shows the most recent 256 KiB. Choose **전체 로그 열기** to open the full file. RunDeck keeps the latest 200 completed runs and protects active jobs and unread failures from automatic cleanup.
+- The viewer shows the most recent 256 KiB. Choose **Open Full Log** to open the full file. RunDeck keeps the latest 200 completed runs and protects active jobs and unread failures from automatic cleanup.
 - Local data lives in `~/Library/Application Support/RunDeck/`. The library is in `Deck.json`, transcripts in `Logs/` and imported icons in `Icons/`. These files can contain sensitive text. Keep credentials out of commands and output. Programs can print even a masked answer.
 - Redact private paths, device IDs, credentials and logs before filing a [public issue](https://github.com/dongkkase/RunDeck/issues).
 
@@ -99,8 +101,10 @@ swift build
 .build/debug/RunDeck --render-previews
 .build/debug/RunDeck --render-previews --check-input
 .build/debug/RunDeck --render-previews --check-appearance
+.build/debug/RunDeck --render-previews --check-language -AppleLanguages '(ko-KR, en)'
+.build/debug/RunDeck --render-previews --check-language -AppleLanguages '(fr-FR, ko-KR, en)'
 ```
 
 ## Support
 
-[Buy Me a Coffee](https://buymeacoffee.com/dongkkase) opens the same page as the coffee button in the command list and **RunDeck → 커피 한 잔 후원하기**.
+[Buy Me a Coffee](https://buymeacoffee.com/dongkkase) opens the same page as the coffee button in the command list and **RunDeck → Buy Me a Coffee**.

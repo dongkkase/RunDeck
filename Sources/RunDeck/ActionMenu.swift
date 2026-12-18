@@ -58,7 +58,7 @@ struct RowActionsButton: View {
 
     var body: some View {
         GeometryReader { geometry in
-            Glyph("ellipsis", "추가 작업 (⌘K)", size: size) {
+            Glyph("ellipsis", localized("More Actions (⌘K)"), size: size) {
                 let frame = geometry.frame(in: .named("commandList"))
                 ui.showActions(for: row, at: CGPoint(x: frame.midX, y: frame.midY))
             }

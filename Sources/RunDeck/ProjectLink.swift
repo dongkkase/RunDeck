@@ -1,4 +1,5 @@
 import AppKit
+import RunDeckCore
 
 enum ProjectLink: String, CaseIterable {
     case coffee = "https://buymeacoffee.com/dongkkase"
@@ -7,9 +8,9 @@ enum ProjectLink: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .coffee: "커피 한 잔 후원하기"
-        case .repository: "GitHub에서 보기"
-        case .downloads: "최신 버전 다운로드"
+        case .coffee: localized("Buy Me a Coffee")
+        case .repository: localized("View on GitHub")
+        case .downloads: localized("Download Latest Version")
         }
     }
 
@@ -25,7 +26,7 @@ enum ProjectLink: String, CaseIterable {
 extension Launcher {
     func openProjectLink(_ link: ProjectLink) {
         guard let url = URL(string: link.rawValue), openInBrowser(url) else {
-            engine.warning = "링크를 열 수 없습니다. \(link.rawValue)"
+            engine.warning = localized("Couldn’t open the link. \(link.rawValue)")
             return
         }
     }

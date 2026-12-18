@@ -4,19 +4,21 @@
 
 **Mac 메뉴바에서 프로젝트별 빌드, 테스트, 스크립트를 클릭 한 번으로 실행하세요.** 각 명령에 작업 폴더를 지정해 두면 터미널에서 매번 경로를 바꿀 필요가 없습니다. 창을 닫아도 실행은 계속되고, 입력 요청이나 실패 알림을 누르면 해당 로그가 열립니다.
 
-A macOS menu bar launcher for shell commands, builds and Python scripts, with live logs and interactive prompts. The app interface is in Korean.
+A macOS menu bar launcher for shell commands, builds and Python scripts, with live logs and interactive prompts. Available in Korean and English.
 
-macOS 14 이상 · Apple Silicon 및 Intel 공용 · 한국어 UI
+macOS 14 이상 · Apple Silicon 및 Intel 공용 · 한국어 및 영어
 
 > **설치 전 확인**
 >
-> 1.3.1은 Developer ID로 서명했으며 Apple 공증은 받지 않았습니다. macOS가 다운로드한 앱의 실행을 차단할 수 있습니다. [Apple의 안전한 앱 실행 안내](https://support.apple.com/ko-kr/102445)를 확인하거나 [공개 소스에서 직접 빌드](#개발-및-다시-빌드)하세요.
+> 1.3.2는 Developer ID로 서명했으며 Apple 공증은 받지 않았습니다. macOS가 다운로드한 앱의 실행을 차단할 수 있습니다. [Apple의 안전한 앱 실행 안내](https://support.apple.com/ko-kr/102445)를 확인하거나 [공개 소스에서 직접 빌드](#개발-및-다시-빌드)하세요.
 
 ![RunDeck에서 프로젝트별 빌드와 테스트 명령을 작은 격자로 정리한 화면](docs/social-preview.png)
 
 [목록](docs/list.png) · [격자](docs/grid.png) · [작은 격자](docs/compact.png) · [명령 편집](docs/editor.png) · [그룹 편집](docs/group-editor.png) · [아이콘](docs/icons.png) · [기기 선택](docs/input-menu.png) · [실패 로그](docs/log.png)
 
 ## 설치와 첫 실행
+
+RunDeck은 실행할 때마다 Mac의 선호 언어 목록을 확인합니다. 첫 번째 언어가 한국어이면 한국어로, 그 외에는 [영어](docs/en/compact.png)로 열립니다. 한국어가 두 번째 이후에 있어도 영어로 표시합니다. 언어를 바꿔도 저장한 명령 이름과 그룹, 스크립트, 실행 로그는 그대로 유지됩니다.
 
 1. 상단의 **macOS용 ZIP 다운로드**를 눌러 받은 파일을 풀고 `RunDeck.app`을 **응용 프로그램** 폴더로 옮긴 뒤 엽니다. 업데이트할 때는 실행 중인 작업이 끝난 후 기존 RunDeck을 종료하고 앱을 교체합니다. 등록한 명령과 기록은 별도로 저장됩니다.
 2. Mac 메뉴바에서 터미널 모양 아이콘을 클릭합니다. RunDeck은 메뉴바에 상주하며 Dock에는 나타나지 않습니다.
@@ -117,7 +119,7 @@ printf '빌드 이름을 입력하세요: ' && read -r name && printf '선택한
 
 ## 실행과 로그 보관
 
-- 서로 다른 명령은 병렬 실행할 수 있습니다. 이미 실행 중인 명령을 누르면 기존 로그가 열립니다. 메뉴바에 실행 중인 개수와 확인하지 않은 실패 상태가 표시됩니다. 완료 알림 설정과 보관 폴더는 하단 RunDeck 메뉴 또는 메뉴바 아이콘 우클릭으로 찾습니다.
+- 서로 다른 명령은 병렬 실행할 수 있습니다. 이미 실행 중인 명령을 누르면 기존 로그가 열립니다. 메뉴바에 실행 중인 개수와 확인하지 않은 실패 상태가 표시됩니다. 왼쪽 아래 RunDeck 버튼을 누르면 버튼 옆에 메뉴가 열립니다. 메뉴바 아이콘을 우클릭해도 완료 알림 설정과 보관 폴더를 찾을 수 있습니다.
 - 종료 코드 0은 성공이며 다른 종료 코드와 예기치 않은 시그널 종료는 실패로 표시합니다. 여러 단계를 모두 성공해야 할 때는 `&&`로 연결하세요. 도구가 오류를 출력하면서 0을 반환하면 성공으로 표시됩니다.
 - zsh와 bash 로그인 셸을 지원하며 별칭이나 환경 설정이 필요하면 <strong>zsh (.zshrc)</strong>를 선택할 수 있습니다. 대화형 실행 여부는 셸과 별개로 지정합니다. 일부 도구는 출력 버퍼를 비울 때까지 표시가 늦어질 수 있습니다.
 - **실행 중지** — [목록 오른쪽의 중지 버튼](docs/stop-list.png) 또는 격자의 빨간 사각형을 누릅니다. 같은 프로세스 그룹에 종료 신호를 보내고, 계속 실행되면 2초 후 강제 종료합니다. 분리된 프로세스나 `open`으로 연 앱은 계속 실행될 수 있습니다. 앱을 종료할 때 실행 중인 작업이 있으면 확인을 거칩니다.
@@ -151,6 +153,8 @@ swift build
 .build/debug/RunDeck --render-previews
 .build/debug/RunDeck --render-previews --check-input
 .build/debug/RunDeck --render-previews --check-appearance
+.build/debug/RunDeck --render-previews --check-language -AppleLanguages '(ko-KR, en)'
+.build/debug/RunDeck --render-previews --check-language -AppleLanguages '(fr-FR, ko-KR, en)'
 ```
 
 ## 지원과 후원

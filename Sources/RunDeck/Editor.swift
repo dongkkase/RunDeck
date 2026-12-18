@@ -7,28 +7,30 @@ struct CommandEditor: View {
     @FocusState private var nameFocused: Bool
 
     private static let templates: [DeckCommand] = [
-        DeckCommand(name: "Swift 빌드", script: "swift build -c release", icon: .build),
-        DeckCommand(name: "Swift 테스트", script: "swift test", icon: .tests),
-        DeckCommand(name: "개발 서버 실행", script: "npm run dev", icon: .server),
-        DeckCommand(name: "테스트 앱 빌드 후 열기", script: "npm run build && open \"dist/MyApp.app\"", icon: .app),
-        DeckCommand(name: "실기기 빌드 스크립트", script: "bash \"./실기기 빌드.command\"", icon: .phone, confirm: true),
-        DeckCommand(name: "Android 디버그 앱 설치", script: "./gradlew installDebug", icon: .android, confirm: true),
-        DeckCommand(name: "Python 스크립트 실행", script: "python3 main.py", icon: .python)
+        DeckCommand(name: localized("Build Swift Package"), script: "swift build -c release", icon: .build),
+        DeckCommand(name: localized("Run Swift Tests"), script: "swift test", icon: .tests),
+        DeckCommand(name: localized("Start Dev Server"), script: "npm run dev", icon: .server),
+        DeckCommand(name: localized("Build and Open Test App"), script: "npm run build && open \"dist/MyApp.app\"", icon: .app),
+        DeckCommand(name: localized("Build for Device"),
+                    script: AppLanguage.current == .korean ? "bash \"./실기기 빌드.command\"" : "bash \"./build-device.command\"",
+                    icon: .phone, confirm: true),
+        DeckCommand(name: localized("Install Android Debug App"), script: "./gradlew installDebug", icon: .android, confirm: true),
+        DeckCommand(name: localized("Run Python Script"), script: "python3 main.py", icon: .python)
     ]
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Glyph("arrow.left", "돌아가기 (Esc)", filled: true) { ui.back() }
-                Text(ui.isNew ? "새 명령어" : "명령어 편집").font(.system(size: 16, weight: .semibold))
+                Glyph("arrow.left", localized("Back (Esc)"), filled: true) { ui.back() }
+                Text(ui.isNew ? localized("New Command") : localized("Edit Command")).font(.system(size: 16, weight: .semibold))
                 Spacer()
                 Button(action: chooseFile) {
-                    Label("파일에서 추가", systemImage: "doc.badge.plus")
+                    Label(localized("From File"), systemImage: "doc.badge.plus")
                         .padding(.horizontal, 7).frame(height: 28)
                 }
                 .buttonStyle(SoftButton())
                 .foregroundStyle(Theme.label)
-                .help("Python, 셸 스크립트, 실행 파일 또는 앱에서 명령 만들기")
+                .help(localized("Create a command from a Python file, shell script, executable or app"))
                 Menu {
                     ForEach(Self.templates) { template in
                         Button { propose(template) } label: {
@@ -36,7 +38,7 @@ struct CommandEditor: View {
                         }
                     }
                 } label: {
-                    Label("예시 불러오기", systemImage: "square.stack.3d.up")
+                    Label(localized("Examples"), systemImage: "square.stack.3d.up")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -47,24 +49,24 @@ struct CommandEditor: View {
             VStack(alignment: .leading, spacing: ui.panelHeight < 470 ? 11 : 14) {
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 7) {
-                        fieldTitle("이름")
+                        fieldTitle(localized("Name"))
                         HStack(spacing: 8) {
                             IconChooser()
-                            TextField("예: iOS 테스트 빌드", text: $ui.draft.name)
+                            TextField(localized("e.g. iOS test build"), text: $ui.draft.name)
                                 .textFieldStyle(.plain).focused($nameFocused)
-                                .accessibilityLabel("명령어 이름")
+                                .accessibilityLabel(localized("Command name"))
                         }
                         .padding(.horizontal, 9).frame(height: 40)
                         .background(inputBackground)
                     }
                     VStack(alignment: .leading, spacing: 7) {
-                        fieldTitle("그룹")
+                        fieldTitle(localized("Group"))
                         HStack(spacing: 4) {
-                            TextField("그룹 이름 입력", text: $ui.draftGroupName)
+                            TextField(localized("Enter a group"), text: $ui.draftGroupName)
                                 .textFieldStyle(.plain)
-                                .accessibilityLabel("그룹 이름")
+                                .accessibilityLabel(localized("Group name"))
                             Menu {
-                                Button("그룹 없음") { ui.draftGroupName = "" }
+                                Button(localized("No Group")) { ui.draftGroupName = "" }
                                 Divider()
                                 ForEach(engine.groups) { group in
                                     Button(group.name) { ui.draftGroupName = group.name }
@@ -76,35 +78,35 @@ struct CommandEditor: View {
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
                             .fixedSize()
-                            .help("그룹 선택 · 새 이름을 입력하면 그룹이 만들어집니다.")
+                            .help(localized("Choose a group or type a new name to create one."))
                         }
                         .padding(.leading, 10).padding(.trailing, 5)
                         .frame(width: ui.narrow ? 130 : 165, height: 40)
                         .background(inputBackground)
                     }
                     VStack(alignment: .leading, spacing: 7) {
-                        fieldTitle("셸")
-                        Picker("셸", selection: $ui.draft.shell) {
+                        fieldTitle(localized("Shell"))
+                        Picker(localized("Shell"), selection: $ui.draft.shell) {
                             ForEach(Shell.allCases, id: \.self) { shell in
                                 Text(shell.displayName).tag(shell)
                             }
                         }
                         .labelsHidden()
                         .frame(width: ui.narrow ? 115 : 135, height: 40)
-                        .help("로그인 셸로 실행합니다. 별칭이나 nvm이 필요하면 zsh (.zshrc)를 선택하세요.")
+                        .help(localized("Commands run in a login shell. Choose zsh (.zshrc) for aliases or nvm."))
                     }
                 }
                 VStack(alignment: .leading, spacing: 7) {
-                    fieldTitle("작업 폴더")
+                    fieldTitle(localized("Working Directory"))
                     HStack(spacing: 9) {
                         Image(systemName: "folder").foregroundStyle(Theme.dim)
                         TextField("~/Projects/MyApp", text: $ui.draft.directory)
                             .font(.system(size: 12.5, design: .monospaced))
                             .textFieldStyle(.plain)
-                            .accessibilityLabel("작업 폴더 경로")
+                            .accessibilityLabel(localized("Working directory path"))
                         recentFolders
                         Button(action: chooseFolder) {
-                            Text("선택…").font(.system(size: 12))
+                            Text(localized("Choose…")).font(.system(size: 12))
                                 .padding(.horizontal, 9).frame(height: 26)
                         }
                         .buttonStyle(SoftButton(filled: true))
@@ -114,9 +116,9 @@ struct CommandEditor: View {
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        fieldTitle("실행할 명령어")
+                        fieldTitle(localized("Command"))
                         Spacer()
-                        Text("여러 줄 입력 가능").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                        Text(localized("Multiple lines supported")).font(.system(size: 11)).foregroundStyle(Theme.dim)
                     }
                     ZStack(alignment: .topLeading) {
                         if ui.draft.script.isEmpty {
@@ -131,8 +133,8 @@ struct CommandEditor: View {
                     .background(inputBackground)
                 }
                 HStack(spacing: 20) {
-                    Toggle("즐겨찾기", isOn: $ui.draft.pinned)
-                    Toggle("실행 전 확인", isOn: $ui.draft.confirm)
+                    Toggle(localized("Favorite"), isOn: $ui.draft.pinned)
+                    Toggle(localized("Confirm before running"), isOn: $ui.draft.confirm)
                     Spacer()
                     terminalMode
                 }
@@ -147,7 +149,7 @@ struct CommandEditor: View {
                         .lineLimit(1).truncationMode(.tail).help(problem)
                 }
                 Spacer(minLength: 4)
-                ShortcutButton(title: "저장", keys: "⌘↩", tint: Theme.accent) { ui.save() }
+                ShortcutButton(title: localized("Save"), keys: "⌘↩", tint: Theme.accent) { ui.save() }
             }
         }
         .onAppear { nameFocused = true }
@@ -160,26 +162,26 @@ struct CommandEditor: View {
 
     private var terminalMode: some View {
         let automatic = ui.draft.terminalInput == nil
-        let description = ui.draft.usesTerminal ? "대화형" : "로그 전용"
+        let description = ui.draft.usesTerminal ? localized("Interactive") : localized("Log Only")
         return Menu {
-            Picker("터미널 입력", selection: $ui.draft.terminalInput) {
-                Text("자동 감지").tag(nil as Bool?)
-                Text("항상 대화형").tag(true as Bool?)
-                Text("로그 전용").tag(false as Bool?)
+            Picker(localized("Terminal Input"), selection: $ui.draft.terminalInput) {
+                Text(localized("Detect Automatically")).tag(nil as Bool?)
+                Text(localized("Always Interactive")).tag(true as Bool?)
+                Text(localized("Log Only")).tag(false as Bool?)
             }
         } label: {
-            Label(automatic ? "자동 · \(description)" : description, systemImage: "keyboard")
+            Label(automatic ? localized("Auto · \(description)") : description, systemImage: "keyboard")
                 .foregroundStyle(ui.draft.usesTerminal ? Theme.accent : Theme.label)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("자동 감지는 .command, 셸·Python 스크립트와 입력 명령을 대화형 터미널에서 실행합니다.")
+        .help(localized("Auto mode uses an interactive terminal for .command files, shell and Python scripts, and commands that read input."))
     }
 
     private var recentFolders: some View {
         Menu {
             if engine.recentDirectories.isEmpty {
-                Text("명령어를 저장하면 여기에 표시됩니다.")
+                Text(localized("Save a command to see its folder here."))
             } else {
                 ForEach(engine.recentDirectories, id: \.self) { path in
                     Button { ui.draft.directory = path } label: {
@@ -187,12 +189,12 @@ struct CommandEditor: View {
                     }
                 }
                 Divider()
-                Button("최근 폴더 목록 지우기") { ui.attempt { try engine.clearRecentDirectories() } }
+                Button(localized("Clear Recent Folders")) { ui.attempt { try engine.clearRecentDirectories() } }
             }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "clock.arrow.circlepath")
-                Text("최근 폴더")
+                Text(localized("Recent"))
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
             }
             .font(.system(size: 12))
@@ -203,7 +205,7 @@ struct CommandEditor: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("최근 저장한 작업 폴더 10개")
+        .help(localized("Last 10 working directories"))
     }
 
     private var inputBackground: some View {
@@ -224,15 +226,15 @@ struct CommandEditor: View {
             apply()
             return
         }
-        ui.prompt = Prompt(title: "입력한 명령을 바꿀까요?",
+        ui.prompt = Prompt(title: localized("Replace this command?"),
                            message: "\(useFolder ? command.shortPath : ui.draft.directory)\n\(command.script)",
-                           button: "적용", destructive: false, perform: apply)
+                           button: localized("Apply"), destructive: false, perform: apply)
     }
 
     private func chooseFile() {
         guard let url = pick(folder: false) else { return }
         guard let command = DeckCommand.forFile(url) else {
-            ui.editError = "Python, 셸 스크립트, 실행 파일 또는 앱을 선택하세요."
+            ui.editError = localized("Choose a Python file, shell script, executable or app.")
             return
         }
         propose(command, useFolder: true)
@@ -246,8 +248,8 @@ struct CommandEditor: View {
 
     private func pick(folder: Bool) -> URL? {
         let picker = NSOpenPanel()
-        picker.title = folder ? "작업 폴더 선택" : "실행할 파일 선택"
-        picker.prompt = "선택"
+        picker.title = folder ? localized("Choose a Working Directory") : localized("Choose a File to Run")
+        picker.prompt = localized("Select")
         picker.canChooseDirectories = folder
         picker.canChooseFiles = !folder
         picker.allowsMultipleSelection = false
@@ -292,7 +294,7 @@ private struct ScriptBox: NSViewRepresentable {
         field.textColor = .labelColor
         field.insertionPointColor = .labelColor
         field.textContainerInset = NSSize(width: 7, height: 12)
-        field.setAccessibilityLabel("실행할 명령어")
+        field.setAccessibilityLabel(localized("Command"))
         field.string = text
         return scroll
     }

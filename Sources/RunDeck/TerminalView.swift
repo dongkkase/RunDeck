@@ -48,7 +48,7 @@ struct TerminalMenu: View {
                             if choices.contains(index) {
                                 Button { engine.highlight(index, in: screen, for: id) } label: { label }
                                     .buttonStyle(SoftButton(radius: 5))
-                                    .help("이 항목으로 이동 · Return으로 선택")
+                                    .help(localized("Click to highlight this option and press Return to select it"))
                             } else {
                                 label
                             }
@@ -79,9 +79,9 @@ struct TerminalControls: View {
     private var keyboardMode: Bool { input?.isMenu == true || input == .keys }
     private var instruction: String {
         if case .menu(let screen) = input, !screen.numberedOptions.isEmpty {
-            return "행을 클릭하거나 방향키로 이동하세요"
+            return localized("Click a row or use the arrow keys")
         }
-        return "키보드로 조작할 수 있습니다"
+        return localized("Use the keyboard to navigate")
     }
 
     var body: some View {
@@ -92,25 +92,25 @@ struct TerminalControls: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(input == nil ? Theme.dim : Theme.gold)
                 if keyboardMode {
-                    Text(input?.title ?? "입력 대기")
+                    Text(input?.title ?? localized("Input Needed"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.gold)
                     Text(instruction)
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.dim)
                     Spacer()
-                    Glyph("arrow.up", "위로", filled: true) { engine.sendKey(.up, to: id) }
-                    Glyph("arrow.down", "아래로", filled: true) { engine.sendKey(.down, to: id) }
-                    ShortcutButton(title: "취소", keys: "⎋", tint: Theme.label) { engine.sendKey(.escape, to: id) }
-                    ShortcutButton(title: input?.isMenu == true ? "선택" : "입력", keys: "↩", tint: Theme.accent) {
+                    Glyph("arrow.up", localized("Up"), filled: true) { engine.sendKey(.up, to: id) }
+                    Glyph("arrow.down", localized("Down"), filled: true) { engine.sendKey(.down, to: id) }
+                    ShortcutButton(title: localized("Cancel"), keys: "⎋", tint: Theme.label) { engine.sendKey(.escape, to: id) }
+                    ShortcutButton(title: input?.isMenu == true ? localized("Select") : localized("Enter"), keys: "↩", tint: Theme.accent) {
                         engine.sendKey(.enter, to: id)
                     }
                 } else {
                     Group {
                         if secure {
-                            SecureField("숨김 입력", text: $line)
+                            SecureField(localized("Hidden input"), text: $line)
                         } else {
-                            TextField(input == nil ? "터미널에 입력…" : "응답을 입력하세요", text: $line)
+                            TextField(input == nil ? localized("Type in terminal…") : localized("Enter a response"), text: $line)
                         }
                     }
                     .font(.system(size: 12.5, design: .monospaced))
@@ -121,8 +121,8 @@ struct TerminalControls: View {
                     .frame(height: 28)
                     .background(Theme.ink.opacity(0.065), in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.accent : Theme.rule))
-                    .accessibilityLabel("터미널 입력")
-                    ShortcutButton(title: "보내기", keys: "↩", tint: Theme.accent) { submit() }
+                    .accessibilityLabel(localized("Terminal Input"))
+                    ShortcutButton(title: localized("Send"), keys: "↩", tint: Theme.accent) { submit() }
                 }
             }
             .padding(.horizontal, 16)

@@ -75,21 +75,21 @@ public struct DeckCommand: Codable, Identifiable, Equatable, Sendable {
     )
 
     public var project: String {
-        if shortPath == "~" { return "홈" }
+        if shortPath == "~" { return localized("Home") }
         return (path as NSString).lastPathComponent
     }
 
     public var validationError: String? {
         let spaces = CharacterSet.whitespacesAndNewlines
-        if name.trimmingCharacters(in: spaces).isEmpty { return "명령어 이름을 입력하세요." }
-        if script.trimmingCharacters(in: spaces).isEmpty { return "실행할 명령어를 입력하세요." }
+        if name.trimmingCharacters(in: spaces).isEmpty { return localized("Enter a command name.") }
+        if script.trimmingCharacters(in: spaces).isEmpty { return localized("Enter a command to run.") }
         if [script, directory, name].contains(where: { $0.utf8.contains(0) }) {
-            return "입력에 사용할 수 없는 문자가 있습니다."
+            return localized("The input contains an unsupported character.")
         }
-        if !path.hasPrefix("/") { return "작업 폴더는 / 또는 ~/로 시작하는 경로를 입력하세요." }
+        if !path.hasPrefix("/") { return localized("Start the working directory path with / or ~/.") }
         var isFolder = ObjCBool(false)
         if !FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) || !isFolder.boolValue {
-            return "작업 폴더를 찾을 수 없습니다. \(directory)"
+            return localized("Working directory not found. \(directory)")
         }
         return nil
     }
@@ -123,11 +123,11 @@ public struct DeckCommand: Codable, Identifiable, Equatable, Sendable {
 
     public static var starters: [DeckCommand] {
         [
-            DeckCommand(name: "Mac 시스템 정보", script: "sw_vers && uname -m && uptime", icon: .mac, pinned: true),
-            DeckCommand(name: "연결된 Apple 기기", script: "xcrun xctrace list devices", icon: .phone),
-            DeckCommand(name: "Xcode 버전 확인", script: "xcodebuild -version && xcode-select -p", icon: .build),
-            DeckCommand(name: "Python 환경 확인", script: "python3 -c 'import sys; print(sys.executable); print(sys.version)'", icon: .python),
-            DeckCommand(name: "디스크 여유 공간", script: "df -h /", icon: .server)
+            DeckCommand(name: localized("Mac System Info"), script: "sw_vers && uname -m && uptime", icon: .mac, pinned: true),
+            DeckCommand(name: localized("Apple Devices"), script: "xcrun xctrace list devices", icon: .phone),
+            DeckCommand(name: localized("Xcode Version"), script: "xcodebuild -version && xcode-select -p", icon: .build),
+            DeckCommand(name: localized("Python Environment"), script: "python3 -c 'import sys; print(sys.executable); print(sys.version)'", icon: .python),
+            DeckCommand(name: localized("Free Disk Space"), script: "df -h /", icon: .server)
         ]
     }
 }
@@ -137,11 +137,11 @@ public enum RunStatus: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .running: "실행 중"
-        case .succeeded: "성공"
-        case .failed: "실패"
-        case .stopped: "중지됨"
-        case .interrupted: "중단됨"
+        case .running: localized("Running")
+        case .succeeded: localized("Succeeded")
+        case .failed: localized("Failed")
+        case .stopped: localized("Stopped")
+        case .interrupted: localized("Interrupted")
         }
     }
 
@@ -169,17 +169,24 @@ public struct RunRecord: Codable, Identifiable, Equatable, Sendable {
         self.unread = false
     }
 
+    public var startTimeText: String {
+        startedAt.formatted(.dateTime.month().day().hour().minute().second().locale(AppLanguage.current.locale))
+    }
+
     public var resultText: String {
-        if let signal { return "시그널 \(signal)" }
-        if let exitCode { return "종료 코드 \(exitCode)" }
+        if let signal { return localized("Signal \(Int(signal))") }
+        if let exitCode { return localized("Exit code \(Int(exitCode))") }
         return status.title
     }
 
     public func duration(at now: Date = Date()) -> String {
         let seconds = max(0, (endedAt ?? now).timeIntervalSince(startedAt))
-        if seconds < 60 { return String(format: "%.1f초", seconds) }
+        if seconds < 60 {
+            let value = String(format: "%.1f", seconds)
+            return localized("\(value)s")
+        }
         let total = Int(seconds)
-        if total < 3600 { return "\(total / 60)분 \(total % 60)초" }
-        return "\(total / 3600)시간 \(total % 3600 / 60)분"
+        if total < 3600 { return localized("\(total / 60)m \(total % 60)s") }
+        return localized("\(total / 3600)h \(total % 3600 / 60)m")
     }
 }

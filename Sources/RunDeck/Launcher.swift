@@ -8,11 +8,17 @@ enum Screen: Equatable {
     var editing: Bool { self == .editor || self == .groupEditor }
 }
 
-enum HistoryFilter: String, CaseIterable {
-    case all = "전체"
-    case failed = "실패"
-    case running = "실행 중"
-    case waiting = "입력 대기"
+enum HistoryFilter: CaseIterable {
+    case all, failed, running, waiting
+
+    var title: String {
+        switch self {
+        case .all: localized("All")
+        case .failed: localized("Failed")
+        case .running: localized("Running")
+        case .waiting: localized("Input Needed")
+        }
+    }
 
     func includes(_ record: RunRecord, waiting: Bool) -> Bool {
         switch self {
@@ -104,7 +110,7 @@ final class Launcher: ObservableObject {
     var choosingFolder = false
     var hide: () -> Void = {}
     var didSwitchLayout: () -> Void = {}
-    var openSettings: () -> Void = {}
+    var openSettings: (CGRect) -> Void = { _ in }
     var openInBrowser: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     var willExecute: () -> Void = {}
 
@@ -138,8 +144,8 @@ final class Launcher: ObservableObject {
             let calendar = Calendar.current
             let today = rows.prefix { calendar.isDateInToday($0.run!.startedAt) }
             return [
-                DeckSection(title: "오늘", rows: Array(today)),
-                DeckSection(title: "이전 기록", rows: Array(rows.dropFirst(today.count)))
+                DeckSection(title: localized("Today"), rows: Array(today)),
+                DeckSection(title: localized("Earlier"), rows: Array(rows.dropFirst(today.count)))
             ].filter { !$0.rows.isEmpty }
         }
 
@@ -181,8 +187,8 @@ final class Launcher: ObservableObject {
         case .groupEditor where namingGroup:
             returnToList()
         case _ where hasUnsavedDraft:
-            prompt = Prompt(title: "변경사항을 버릴까요?", message: "저장하지 않은 내용은 사라집니다.",
-                            button: "버리기") { [weak self] in self?.returnToList() }
+            prompt = Prompt(title: localized("Discard changes?"), message: localized("Your unsaved changes will be lost."),
+                            button: localized("Discard")) { [weak self] in self?.returnToList() }
         case .editor, .groupEditor, .log:
             returnToList()
         case .list where !query.isEmpty:
@@ -251,7 +257,7 @@ final class Launcher: ObservableObject {
         draft = command
         if duplicate {
             draft.id = UUID()
-            draft.name += " 복사본"
+            draft.name = localized("\(command.name) Copy")
             draft.pinned = false
         }
         original = draft
@@ -359,8 +365,8 @@ final class Launcher: ObservableObject {
 
     func deleteGroup() {
         let id = groupDraft.id
-        prompt = Prompt(title: "‘\(groupDraft.name)’ 그룹 삭제", message: "그룹만 삭제합니다. 명령어는 그룹에서 빠지고 실행 기록은 유지됩니다.",
-                        button: "그룹 삭제") { [weak self] in
+        prompt = Prompt(title: localized("Delete the group “\(groupDraft.name)”?"), message: localized("Commands in this group will become ungrouped. Their history will be kept."),
+                        button: localized("Delete Group")) { [weak self] in
             guard let self else { return }
             self.attempt {
                 try self.engine.deleteGroup(id)
@@ -373,8 +379,8 @@ final class Launcher: ObservableObject {
         if let current = engine.active.first(where: { $0.command.id == command.id }) {
             showLog(current.id)
         } else if command.confirm {
-            prompt = Prompt(title: "‘\(command.name)’ 실행", message: "\(command.shortPath)\n\(command.script)",
-                            button: "실행", destructive: false) { [weak self] in self?.launch(command) }
+            prompt = Prompt(title: localized("Run “\(command.name)”?"), message: "\(command.shortPath)\n\(command.script)",
+                            button: localized("Run"), destructive: false) { [weak self] in self?.launch(command) }
         } else {
             launch(command)
         }
@@ -398,16 +404,16 @@ final class Launcher: ObservableObject {
     }
 
     func delete(_ command: DeckCommand) {
-        prompt = Prompt(title: "‘\(command.name)’ 삭제", message: "명령어를 삭제해도 이전 실행 기록과 로그는 남습니다.",
-                        button: "삭제") { [weak self] in
+        prompt = Prompt(title: localized("Delete “\(command.name)”?"), message: localized("Past runs and logs will be kept."),
+                        button: localized("Delete")) { [weak self] in
             guard let self else { return }
             self.attempt { try self.engine.deleteCommand(command.id) }
         }
     }
 
     func deleteRuns(_ ids: Set<UUID>) {
-        prompt = Prompt(title: "실행 기록 \(ids.count)개 삭제", message: "선택한 기록과 로그 파일을 함께 삭제합니다. 되돌릴 수 없습니다.",
-                        button: "삭제") { [weak self] in
+        prompt = Prompt(title: localized("Delete selected runs (\(ids.count))?"), message: localized("This permanently deletes the selected runs and their log files."),
+                        button: localized("Delete")) { [weak self] in
             guard let self else { return }
             self.attempt {
                 try self.engine.deleteHistory(ids)
@@ -423,7 +429,7 @@ final class Launcher: ObservableObject {
     func copied(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        notify("클립보드에 복사했습니다.")
+        notify(localized("Copied to clipboard."))
     }
 
     func notify(_ message: String) {
@@ -450,64 +456,64 @@ final class Launcher: ObservableObject {
             let command = row.command
             let run = row.run
             if let run, screen != .log(run.id) {
-                items.append(ActionItem(title: "실행 로그 보기", icon: "text.alignleft", keys: row.history ? "↩" : "⌘L") {
+                items.append(ActionItem(title: localized("View Run Log"), icon: "text.alignleft", keys: row.history ? "↩" : "⌘L") {
                     self.showLog(run.id)
                 })
             }
             if let run, run.status == .running {
-                items.append(ActionItem(title: "실행 중지", icon: "stop.fill", keys: "⌘.", destructive: true) {
+                items.append(ActionItem(title: localized("Stop Command"), icon: "stop.fill", keys: "⌘.", destructive: true) {
                     self.engine.stop(run.id)
                 })
             } else if !row.history {
-                items.insert(ActionItem(title: "명령어 실행", icon: "play.fill", keys: "↩") {
+                items.insert(ActionItem(title: localized("Run Command"), icon: "play.fill", keys: "↩") {
                     self.execute(command)
                 }, at: 0)
             } else if let current = engine.command(command.id) {
-                items.append(ActionItem(title: "현재 명령어 실행", icon: "arrow.clockwise", keys: "⌘R") {
+                items.append(ActionItem(title: localized("Run Current Command"), icon: "arrow.clockwise", keys: "⌘R") {
                     self.execute(current)
                 })
             }
             if !row.history {
-                items.append(ActionItem(title: "편집", icon: "pencil", keys: "⌘E") { self.edit(command) })
-                items.append(ActionItem(title: command.pinned ? "즐겨찾기 해제" : "즐겨찾기 추가", icon: "star", keys: "⌘P") {
+                items.append(ActionItem(title: localized("Edit"), icon: "pencil", keys: "⌘E") { self.edit(command) })
+                items.append(ActionItem(title: command.pinned ? localized("Remove from Favorites") : localized("Add to Favorites"), icon: "star", keys: "⌘P") {
                     self.togglePinned(command)
                 })
             } else if let current = engine.command(command.id) {
-                items.append(ActionItem(title: "현재 명령어 편집", icon: "pencil", keys: "⌘E") { self.edit(current) })
+                items.append(ActionItem(title: localized("Edit Current Command"), icon: "pencil", keys: "⌘E") { self.edit(current) })
             }
-            items.append(ActionItem(title: row.history ? "새 명령어로 복사" : "복제", icon: "plus.square.on.square", keys: "⌘D") {
+            items.append(ActionItem(title: row.history ? localized("Copy as New Command") : localized("Duplicate"), icon: "plus.square.on.square", keys: "⌘D") {
                 self.edit(command, duplicate: true)
             })
-            items.append(ActionItem(title: "작업 폴더 열기", icon: "folder") {
+            items.append(ActionItem(title: localized("Open Working Directory"), icon: "folder") {
                 if !NSWorkspace.shared.open(URL(fileURLWithPath: command.path, isDirectory: true)) {
-                    self.engine.warning = "폴더를 열 수 없습니다."
+                    self.engine.warning = localized("Couldn’t open the folder.")
                 }
             })
-            items.append(ActionItem(title: "명령어 복사", icon: "doc.on.doc") { self.copied(command.script) })
+            items.append(ActionItem(title: localized("Copy Command"), icon: "doc.on.doc") { self.copied(command.script) })
             if let run, row.history {
-                items.append(ActionItem(title: "Finder에서 로그 보기", icon: "doc.text.magnifyingglass") {
+                items.append(ActionItem(title: localized("Show Log in Finder"), icon: "doc.text.magnifyingglass") {
                     NSWorkspace.shared.activateFileViewerSelecting([self.engine.logURL(run.id)])
                 })
                 if run.status != .running {
-                    items.append(ActionItem(title: "이 기록 삭제", icon: "trash", destructive: true) {
+                    items.append(ActionItem(title: localized("Delete This Run"), icon: "trash", destructive: true) {
                         self.deleteRuns([run.id])
                     })
                 }
             } else if run?.status != .running {
-                items.append(ActionItem(title: "명령어 삭제", icon: "trash", destructive: true) { self.delete(command) })
+                items.append(ActionItem(title: localized("Delete Command"), icon: "trash", destructive: true) { self.delete(command) })
             }
         }
         if history && screen == .list {
             let completed = Set(sections.flatMap(\.rows).compactMap(\.run).filter { $0.status != .running }.map(\.id))
             if !completed.isEmpty {
-                items.append(ActionItem(title: "목록의 완료 기록 삭제", icon: "trash.slash", destructive: true) {
+                items.append(ActionItem(title: localized("Delete Completed Runs in List"), icon: "trash.slash", destructive: true) {
                     self.deleteRuns(completed)
                 })
             }
         }
-        items.append(ActionItem(title: "새 명령어", icon: "plus", keys: "⌘N") { self.addCommand() })
+        items.append(ActionItem(title: localized("New Command"), icon: "plus", keys: "⌘N") { self.addCommand() })
         if !history && screen == .list {
-            items.append(ActionItem(title: "새 그룹", icon: "folder.badge.plus", keys: "⌘G") { self.editGroup() })
+            items.append(ActionItem(title: localized("New Group"), icon: "folder.badge.plus", keys: "⌘G") { self.editGroup() })
         }
         return items
     }

@@ -19,8 +19,8 @@ struct IconChooser: View {
             .padding(.horizontal, 2).frame(height: 32)
         }
         .buttonStyle(SoftButton())
-        .accessibilityLabel("아이콘 변경")
-        .help("아이콘과 색상 선택 또는 이미지 · 앱 가져오기 (⌘I)")
+        .accessibilityLabel(localized("Change icon"))
+        .help(localized("Choose an icon or color, or import an image or app icon (⌘I)"))
     }
 }
 
@@ -77,7 +77,7 @@ struct IconPalette: View {
                 HStack {
                     Text(error).foregroundStyle(Theme.danger).font(.system(size: 12)).lineLimit(2)
                     Spacer()
-                    Glyph("xmark", "오류 닫기", size: 19) { ui.iconError = nil }
+                    Glyph("xmark", localized("Dismiss error"), size: 19) { ui.iconError = nil }
                 }
             }
             results
@@ -98,17 +98,17 @@ struct IconPalette: View {
         return HStack(spacing: 9) {
             CommandTile(icon: preview ?? .folder, customID: preview == nil ? custom : nil,
                         tint: ui.iconPicker.tint, size: 27)
-            Text(isGroup ? "그룹 아이콘" : "명령어 아이콘")
+            Text(isGroup ? localized("Group Icon") : localized("Command Icon"))
                 .font(.system(size: 15, weight: .semibold))
-            Text(preview?.name ?? (custom == nil ? "선택 안 함" : "가져온 이미지"))
+            Text(preview?.name ?? (custom == nil ? localized("None") : localized("Imported image")))
                 .font(.system(size: 12.5)).foregroundStyle(Theme.label).lineLimit(1)
             Spacer()
             Button { ui.chooseIcon(nil) } label: {
-                Text(isGroup ? "아이콘 없음" : "기본 아이콘")
+                Text(isGroup ? localized("No Icon") : localized("Default Icon"))
                     .font(.system(size: 12)).padding(.horizontal, 9).frame(height: 26)
             }
             .buttonStyle(SoftButton(filled: true))
-            Glyph("xmark", "닫기 (Esc)") { ui.iconPickerOpen = false }
+            Glyph("xmark", localized("Close (Esc)")) { ui.iconPickerOpen = false }
         }
     }
 
@@ -116,15 +116,15 @@ struct IconPalette: View {
         HStack(spacing: 9) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
-                TextField("아이콘 검색", text: $ui.iconPicker.query)
+                TextField(localized("Search icons"), text: $ui.iconPicker.query)
                     .textFieldStyle(.plain)
                     .focused($searching)
-                    .accessibilityLabel("아이콘 검색")
-                Text("\(ui.iconPicker.count)개")
+                    .accessibilityLabel(localized("Search icons"))
+                Text(localized("Icons: \(ui.iconPicker.count)"))
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(Theme.dim)
                 if !ui.iconPicker.query.isEmpty {
-                    Glyph("xmark.circle.fill", "검색 지우기", color: Theme.dim, size: 22) {
+                    Glyph("xmark.circle.fill", localized("Clear icon search"), color: Theme.dim, size: 22) {
                         ui.iconPicker.query = ""
                         searching = true
                     }
@@ -135,17 +135,17 @@ struct IconPalette: View {
             .background(Theme.well, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searching ? Theme.accent.opacity(0.65) : Theme.rule))
             Menu {
-                Picker("분류", selection: $ui.iconPicker.category) {
-                    Text("모든 분류").tag(nil as IconCategory?)
+                Picker(localized("Category"), selection: $ui.iconPicker.category) {
+                    Text(localized("All Categories")).tag(nil as IconCategory?)
                     ForEach(IconCategory.allCases, id: \.self) { category in
-                        Text(category.rawValue).tag(Optional(category))
+                        Text(category.name).tag(Optional(category))
                     }
                 }
                 .pickerStyle(.inline)
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "square.grid.2x2")
-                    Text(ui.iconPicker.category?.rawValue ?? "모든 분류").lineLimit(1)
+                    Text(ui.iconPicker.category?.name ?? localized("All Categories")).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                 }
                 .font(.system(size: 12, weight: .medium))
@@ -157,7 +157,7 @@ struct IconPalette: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("아이콘 분류")
+            .accessibilityLabel(localized("Icon category"))
         }
     }
 
@@ -166,8 +166,8 @@ struct IconPalette: View {
         if ui.iconPicker.sections.isEmpty {
             VStack(spacing: 9) {
                 Image(systemName: "magnifyingglass").font(.system(size: 24)).foregroundStyle(Theme.dim)
-                Text("일치하는 아이콘이 없습니다").font(.system(size: 13, weight: .medium))
-                Button("모든 아이콘 보기") {
+                Text(localized("No matching icons")).font(.system(size: 13, weight: .medium))
+                Button(localized("Show All Icons")) {
                     ui.iconPicker.query = ""
                     ui.iconPicker.category = nil
                     searching = true
@@ -182,7 +182,7 @@ struct IconPalette: View {
                     VStack(alignment: .leading, spacing: 13) {
                         ForEach(ui.iconPicker.sections) { section in
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(section.category?.rawValue ?? "검색 결과")
+                                Text(section.category?.name ?? localized("Search Results"))
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(Theme.dim)
                                     .padding(.leading, 3)
@@ -239,25 +239,34 @@ struct IconPalette: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(action: ui.chooseIconFile) {
-                HStack(spacing: 7) {
-                    Label(compact ? "이미지 · 앱…" : "이미지 또는 앱…", systemImage: "photo.badge.plus")
-                    if !compact { KeyCaps("⌘O") }
+                ViewThatFits(in: .horizontal) {
+                    if !compact {
+                        HStack(spacing: 7) {
+                            Label(localized("Image or App…"), systemImage: "photo.badge.plus")
+                            KeyCaps("⌘O")
+                        }
+                    }
+                    HStack(spacing: 7) {
+                        Label(localized("Import…"), systemImage: "photo.badge.plus")
+                        if !compact { KeyCaps("⌘O") }
+                    }
                 }
+                .lineLimit(1)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 9).frame(height: 30)
             }
             .buttonStyle(SoftButton(color: Theme.accent, filled: true))
-            .help("이미지 파일 또는 설치된 Mac 앱의 아이콘 가져오기 (⌘O)")
+            .help(localized("Import an image or the icon of an installed Mac app (⌘O)"))
             Spacer(minLength: 0)
             HStack(spacing: 1) {
                 swatch(nil)
                 ForEach(IconTint.allCases, id: \.self) { swatch($0) }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("아이콘 색상")
+            .accessibilityLabel(localized("Icon color"))
             Spacer(minLength: 0)
-            ShortcutButton(title: "적용", keys: "↩", tint: Theme.accent) {
+            ShortcutButton(title: localized("Apply"), keys: "↩", tint: Theme.accent) {
                 if let cursor = ui.iconPicker.cursor { ui.chooseIcon(cursor) }
             }
             .disabled(ui.iconPicker.cursor == nil)
@@ -266,7 +275,7 @@ struct IconPalette: View {
 
     private func swatch(_ tint: IconTint?) -> some View {
         let selected = ui.iconPicker.tint == tint
-        let title = tint?.name ?? "자동 색상"
+        let title = tint?.name ?? localized("Automatic color")
         return Button { ui.iconPicker.tint = tint } label: {
             ZStack {
                 if let tint {
@@ -289,9 +298,9 @@ struct IconPalette: View {
 extension Launcher {
     func chooseIconFile() {
         let panel = NSOpenPanel()
-        panel.title = "이미지 또는 앱 아이콘 가져오기"
-        panel.message = "PNG, ICNS, ICO, JPEG, TIFF, WebP 또는 Mac 앱을 선택하세요."
-        panel.prompt = "선택"
+        panel.title = localized("Import Image or App Icon")
+        panel.message = localized("Choose a PNG, ICNS, ICO, JPEG, TIFF, WebP or Mac app.")
+        panel.prompt = localized("Select")
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false

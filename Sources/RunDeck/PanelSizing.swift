@@ -1,4 +1,5 @@
 import SwiftUI
+import RunDeckCore
 
 struct PanelPreferences {
     let defaults: UserDefaults
@@ -29,10 +30,10 @@ enum PanelPreset: String, CaseIterable {
 
     var name: String {
         switch self {
-        case .automatic: "자동 크기"
-        case .compact: "작게"
-        case .regular: "기본"
-        case .large: "크게"
+        case .automatic: localized("Automatic")
+        case .compact: localized("Small")
+        case .regular: localized("Default")
+        case .large: localized("Large")
         }
     }
 
@@ -47,6 +48,26 @@ enum PanelPreset: String, CaseIterable {
 }
 
 extension LauncherPanel {
+    // SwiftUI measures down from the panel's top. NSMenu needs its top-left corner
+    // in screen coordinates, which run up from the bottom of the screen.
+    func menuOrigin(for size: NSSize, button: CGRect, in visibleFrame: NSRect) -> NSPoint {
+        let area = visibleFrame.insetBy(dx: 8, dy: 8)
+        let gap: CGFloat = 6
+        var x = frame.minX + button.minX
+        var y = frame.maxY - button.minY + gap + size.height
+        if y > area.maxY {
+            let below = frame.maxY - button.maxY - gap
+            if below - size.height >= area.minY {
+                y = below
+            } else {
+                // Keep the pointer away from menu items when neither side has room.
+                x = frame.minX + button.maxX + gap
+            }
+        }
+        return NSPoint(x: max(area.minX, min(x, area.maxX - size.width)),
+                       y: min(area.maxY, max(y, area.minY + size.height)))
+    }
+
     // Only explicit user resizes change the preference. On a smaller screen the preferred
     // size is temporarily clamped, so the panel can return to its size on the larger screen.
     static func bounded(_ size: NSSize, in area: NSRect) -> NSSize {

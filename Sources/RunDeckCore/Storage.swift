@@ -40,14 +40,14 @@ final class Storage {
         guard fd >= 0 else { throw LaunchFailure.system(errno) }
         lock = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
-            throw LaunchFailure.invalid("다른 RunDeck이 이 보관함을 사용하고 있습니다.")
+            throw LaunchFailure.invalid(localized("Another copy of RunDeck is using this library."))
         }
     }
 
     func load() throws -> DeckData {
         guard FileManager.default.fileExists(atPath: index.path) else {
             let mac = DeckGroup(name: "Mac")
-            let tools = DeckGroup(name: "개발 도구")
+            let tools = DeckGroup(name: localized("Developer Tools"))
             var commands = DeckCommand.starters
             for index in commands.indices {
                 commands[index].groupID = [.mac, .server].contains(commands[index].icon) ? mac.id : tools.id
@@ -59,7 +59,7 @@ final class Storage {
         guard Set(data.commands.map(\.id)).count == data.commands.count,
               Set((data.groups ?? []).map(\.id)).count == (data.groups ?? []).count,
               Set(data.runs.map(\.id)).count == data.runs.count else {
-            throw LaunchFailure.invalid("보관함에 중복된 ID가 있습니다.")
+            throw LaunchFailure.invalid(localized("The library contains duplicate IDs."))
         }
         if data.recentDirectories == nil {
             data.recentDirectories = []
@@ -75,7 +75,7 @@ final class Storage {
         for i in data.runs.indices where data.runs[i].status == .running {
             data.runs[i].status = .interrupted
             data.runs[i].unread = true
-            data.runs[i].detail = "이전 앱 세션이 종료되어 결과를 확인할 수 없습니다."
+            data.runs[i].detail = localized("The previous session ended before the result was recorded.")
         }
         return data
     }

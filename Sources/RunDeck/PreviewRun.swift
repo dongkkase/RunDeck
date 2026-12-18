@@ -19,6 +19,11 @@ enum PreviewRun {
     }
 
     private static func render() async throws {
+        // These are sample library entries for the two guides, never user data.
+        func sample(_ english: String, _ korean: String) -> String {
+            AppLanguage.current == .korean ? korean : english
+        }
+
         let fm = FileManager.default
         let destination = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(".build/previews")
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
@@ -26,6 +31,7 @@ enum PreviewRun {
         defer { try? fm.removeItem(at: temporary) }
         let engine = try DeckEngine(root: temporary)
         let ui = Launcher(engine)
+        print("Language:", AppLanguage.current.rawValue, "·", localized("New Command"))
         let host = NSHostingView(rootView: PanelView().environmentObject(ui).environmentObject(engine))
         host.sizingOptions = []
         let window = LauncherPanel(contentRect: NSRect(origin: .zero, size: PanelView.size),
@@ -57,6 +63,18 @@ enum PreviewRun {
             print("\(name)   \(bitmap.pixelsWide) x \(bitmap.pixelsHigh)")
         }
 
+        if CommandLine.arguments.contains("--check-language") {
+            let expected = sample("New Command", "새 명령어")
+            guard localized("New Command") == expected,
+                  CommandIcon.build.name == sample("Build", "빌드"),
+                  engine.groups.last?.name == sample("Developer Tools", "개발 도구") else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try await capture("startup")
+            window.orderOut(nil)
+            return
+        }
+
         func press(_ key: String, code: UInt16 = 0, command: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: command ? .command : [],
                                          timestamp: 0, windowNumber: window.windowNumber, context: nil,
@@ -74,6 +92,41 @@ enum PreviewRun {
                                            pressure: type == .leftMouseUp || type == .rightMouseUp ? 0 : 1)!
             window.sendEvent(event)
             try await Task.sleep(for: .milliseconds(60))
+        }
+
+        func checkFooterMenu() async throws {
+            let original = ui.openSettings
+            defer { ui.openSettings = original }
+            let frame = window.frame
+            let screen = ui.screen
+            var button = CGRect.zero
+            ui.openSettings = { button = $0 }
+            let point = CGPoint(x: 28, y: frame.height - 22)
+            try await mouse(.leftMouseDown, point)
+            try await mouse(.leftMouseUp, point)
+            guard button.contains(point), ui.screen == screen, frame == window.frame else {
+                print("Wrong footer button frame:", button, "at", point)
+                throw CocoaError(.userCancelled)
+            }
+
+            let size = NSSize(width: 220, height: 420)
+            let area = NSRect(x: frame.minX - 50, y: frame.maxY - 950, width: 1300, height: 958)
+            let origin = window.menuOrigin(for: size, button: button, in: area)
+            guard origin.x == frame.minX + button.minX else { throw CocoaError(.userCancelled) }
+            if frame.height >= 520 {
+                // The menu's bottom should follow the button, even on a very tall grid.
+                let gap = origin.y - size.height - (frame.maxY - button.minY)
+                guard (1...12).contains(gap) else { throw CocoaError(.userCancelled) }
+            } else {
+                let gap = frame.maxY - button.maxY - origin.y
+                let shortScreen = NSRect(x: area.minX, y: area.maxY - 640, width: area.width, height: 640)
+                let side = window.menuOrigin(for: size, button: button, in: shortScreen)
+                guard (1...12).contains(gap), side.x > frame.minX + button.maxX,
+                      side.y <= shortScreen.maxY, side.y - size.height >= shortScreen.minY else {
+                    throw CocoaError(.userCancelled)
+                }
+            }
+            print("Verified footer menu anchor at", frame.size)
         }
 
         func checkProjectLinks() async throws {
@@ -137,14 +190,14 @@ enum PreviewRun {
             }
             guard window.preferences.size == nil, window.preferences.theme == .dark else { throw CocoaError(.userCancelled) }
             let examples: [(String, CommandIcon, String)] = [
-                ("iOS 빌드", .build, "xcodebuild -scheme Reader"),
-                ("Android 설치", .android, "./gradlew installDebug"),
-                ("시뮬레이터", .simulator, "open -a Simulator"),
-                ("구독 미리보기", .premium, "./preview.command"),
-                ("환경변수", .sliders, "./config.sh"),
-                ("서버 실행", .server, "npm run dev"),
-                ("테스트", .tests, "swift test"),
-                ("배포", .deploy, "./release.sh")
+                (sample("Build iOS", "iOS 빌드"), .build, "xcodebuild -scheme Reader"),
+                (sample("Install Android", "Android 설치"), .android, "./gradlew installDebug"),
+                (sample("Simulator", "시뮬레이터"), .simulator, "open -a Simulator"),
+                (sample("Preview Plan", "구독 미리보기"), .premium, "./preview.command"),
+                (sample("Environment", "환경변수"), .sliders, "./config.sh"),
+                (sample("Start Server", "서버 실행"), .server, "npm run dev"),
+                (sample("Run Tests", "테스트"), .tests, "swift test"),
+                (sample("Deploy", "배포"), .deploy, "./release.sh")
             ]
             for (name, icon, script) in examples.reversed() {
                 try engine.save(DeckCommand(name: name, script: script, icon: icon), groupName: "Reader")
@@ -161,9 +214,12 @@ enum PreviewRun {
                       PanelPreferences(defaults: defaults).theme == theme else { throw CocoaError(.userCancelled) }
             }
             window.applyTheme(.light)
+            try await resize(NSSize(width: 573, height: 934))
+            try await checkFooterMenu()
             try await resize(PanelPreset.large.size!)
             let wide = window.frame
             try await capture("size-large", fit: false)
+            try await checkFooterMenu()
             try await checkProjectLinks()
             ui.switchLayout(.grid)
             try await capture("size-large-grid", fit: false)
@@ -179,10 +235,12 @@ enum PreviewRun {
             try await capture("size-small-grid", fit: false)
             ui.switchLayout(.list)
             try await capture("size-small-list", fit: false)
+            try await checkFooterMenu()
             try await checkProjectLinks()
-            ui.edit(DeckCommand(name: "iOS 빌드", script: "xcodebuild -scheme Reader", icon: .build))
+            ui.edit(DeckCommand(name: sample("Build iOS", "iOS 빌드"), script: "xcodebuild -scheme Reader", icon: .build))
             let initial = ui.draft
             try await capture("size-small-editor", fit: false)
+            try await checkFooterMenu()
             press("i", command: true)
             try await capture("size-small-icons", fit: false)
             ui.iconPicker.query = "프리미엄"
@@ -216,15 +274,18 @@ enum PreviewRun {
             press("\r", code: 36)
             guard ui.groupDraft.icon == .music, ui.groupDraft.iconTint == .orange else { throw CocoaError(.userCancelled) }
             try await capture("size-small-group", fit: false)
+            try await checkFooterMenu()
             press("s", command: true)
             ui.switchLayout(.smallGrid)
             try await capture("size-small-tiles", fit: false)
-            let test = try engine.start(DeckCommand(name: "로그 테스트", script: "printf 'RunDeck test\\nSuccess\\n'", icon: .success))
+            let test = try engine.start(DeckCommand(name: sample("Test Log", "로그 테스트"),
+                                                   script: "printf 'RunDeck test\\nSuccess\\n'", icon: .success))
             for _ in 0..<100 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
             ui.showLog(test)
             try await capture("log-light", fit: false)
             window.applyTheme(.dark)
             try await capture("log-dark", fit: false)
+            try await checkFooterMenu()
             guard window.frame == small else { throw CocoaError(.userCancelled) }
             window.preferences.size = nil
             ui.showList(history: false)
@@ -247,37 +308,42 @@ enum PreviewRun {
             let project = demo.appendingPathComponent("Reader", isDirectory: true)
             try fm.createDirectory(at: project, withIntermediateDirectories: false)
             let file = project.appendingPathComponent("install.command")
+            let selected = sample("Selected", "선택")
+            let usb = sample("Device · USB | Connected", "실기기 · USB | 연결됨")
+            let wifi = sample("Device · Wi-Fi | Connected", "실기기 · Wi-Fi | 연결됨")
+            let running = sample("Simulator | Running", "시뮬레이터 | 실행 중")
+            let idle = sample("Simulator | Boot on selection", "시뮬레이터 | 선택 시 부팅")
             try """
             #!/bin/bash
             python3 -c '
             import curses
             def run(screen):
-                items = ["iPhone 16 Pro | 실기기 · USB | 연결됨", "iPad Pro | 실기기 · Wi-Fi | 연결됨",
-                         "iPhone 16 | 시뮬레이터 | 실행 중", "iPhone 15 | 시뮬레이터 | 선택 시 부팅",
-                         "iPhone 15 Pro | 시뮬레이터 | 선택 시 부팅", "iPad Air | 시뮬레이터 | 선택 시 부팅"]
+                items = ["iPhone 16 Pro | \(usb)", "iPad Pro | \(wifi)", "iPhone 16 | \(running)",
+                         "iPhone 15 | \(idle)", "iPhone 15 Pro | \(idle)", "iPad Air | \(idle)"]
                 i = 0
                 while True:
                     screen.erase()
-                    screen.addstr(0,0,"설치할 기기 선택",curses.A_BOLD)
-                    screen.addstr(1,0,"↑/↓ 이동 · Enter 선택 · Esc/q 취소")
+                    screen.addstr(0,0,"\(sample("Choose a device", "설치할 기기 선택"))",curses.A_BOLD)
+                    screen.addstr(1,0,"\(sample("↑/↓ Move · Enter Select · Esc/q Cancel", "↑/↓ 이동 · Enter 선택 · Esc/q 취소"))")
                     for j,item in enumerate(items):
                         screen.addstr(j+3,0,("> " if i==j else "  ")+str(j+1)+". "+item,curses.A_REVERSE|curses.A_BOLD if i==j else 0)
-                    screen.addstr(11,0,str(i+1)+"/6 · Home/End 처음/끝",curses.A_DIM)
+                    screen.addstr(11,0,str(i+1)+"/6 · Home/End \(sample("First/Last", "처음/끝"))",curses.A_DIM)
                     screen.refresh()
                     key=screen.get_wch()
                     if key==curses.KEY_DOWN: i=(i+1)%len(items)
                     if key==curses.KEY_UP: i=(i-1)%len(items)
                     if key in ("\\r","\\n"): return items[i]
                     if key in ("q","\\x1b"): raise SystemExit(130)
-            print("기기를 확인합니다.")
-            print("선택",curses.wrapper(run))'
+            print("\(sample("Checking devices.", "기기를 확인합니다."))")
+            print("\(selected)",curses.wrapper(run))'
             """.write(to: file, atomically: true, encoding: .utf8)
-            let command = DeckCommand(name: "iOS 실기기 설치", directory: project.path,
+            let command = DeckCommand(name: sample("Install on iOS", "iOS 실기기 설치"), directory: project.path,
                                       script: "bash ./install.command ios free", shell: .bash, icon: .phone)
-            let reply = DeckCommand(name: "테스트 빌드", directory: project.path,
-                                    script: "printf '빌드 이름을 입력하세요: '; read -r label; echo \"$label\"", shell: .bash, icon: .build)
-            try engine.save(command, groupName: "개발")
-            try engine.save(reply, groupName: "개발")
+            let prompt = sample("Build name", "빌드 이름을 입력하세요")
+            let reply = DeckCommand(name: sample("Test Build", "테스트 빌드"), directory: project.path,
+                                    script: "printf '\(prompt): '; read -r label; echo \"$label\"", shell: .bash, icon: .build)
+            try engine.save(command, groupName: sample("Development", "개발"))
+            try engine.save(reply, groupName: sample("Development", "개발"))
             var notices: [UUID] = []
             var cleared: [UUID] = []
             engine.onInputChange = { run, state in
@@ -310,7 +376,7 @@ enum PreviewRun {
             ui.showWaiting()
             precondition(ui.history && ui.filter == .waiting && ui.sections.flatMap(\.rows).count == 2)
             try await capture("input-waiting", fit: false)
-            let notification = CompletionAlerts.inputNotification(engine.run(menuID)!, title: "선택 대기")
+            let notification = CompletionAlerts.inputNotification(engine.run(menuID)!, title: localized("Select an Option"))
             ui.showLog(CompletionAlerts.runID(for: notification.identifier)!)
             try await capture("input-menu", fit: false)
             press("", code: 125)
@@ -332,7 +398,7 @@ enum PreviewRun {
             press("\r", code: 36)
             for _ in 0..<100 where engine.run(menuID)?.status == .running { try await Task.sleep(for: .milliseconds(30)) }
             let transcript = try LogReader.read(engine.logURL(menuID))?.text
-            guard transcript?.contains("선택 iPad Pro") == true, engine.waiting.count == 1, cleared == [menuID] else {
+            guard transcript?.contains("\(selected) iPad Pro") == true, engine.waiting.count == 1, cleared == [menuID] else {
                 throw CocoaError(.userCancelled)
             }
             try await capture("input-finished", fit: false)
@@ -343,7 +409,7 @@ enum PreviewRun {
                 print("The input field did not become first responder")
                 throw CocoaError(.userCancelled)
             }
-            editor.insertText("릴리즈 후보", replacementRange: NSRange(location: NSNotFound, length: 0))
+            editor.insertText(sample("Release Candidate", "릴리즈 후보"), replacementRange: NSRange(location: NSNotFound, length: 0))
             try await Task.sleep(for: .milliseconds(100))
             let send = CGPoint(x: 600, y: window.frame.height - 66)
             try await mouse(.leftMouseDown, send)
@@ -351,7 +417,7 @@ enum PreviewRun {
             for _ in 0..<100 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
             let answer = try LogReader.read(engine.logURL(inputID))?.text ?? ""
             guard engine.waiting.isEmpty && engine.active.isEmpty && cleared == [menuID, inputID],
-                  answer.contains("릴리즈 후보") else { throw CocoaError(.userCancelled) }
+                  answer.contains(sample("Release Candidate", "릴리즈 후보")) else { throw CocoaError(.userCancelled) }
             let cancelID = try engine.start(command)
             ui.showLog(cancelID)
             for _ in 0..<100 where engine.waiting.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
@@ -429,7 +495,7 @@ enum PreviewRun {
             try check("edit")
             press("", code: 53)
             press("g", command: true)
-            ui.groupDraft.name = "창 크기 테스트"
+            ui.groupDraft.name = sample("Window Size Test", "창 크기 테스트")
             let groupID = ui.groupDraft.id
             try await Task.sleep(for: .milliseconds(150))
             try check("new group")
@@ -495,7 +561,8 @@ enum PreviewRun {
         try await capture("commands")
         try await checkProjectLinks()
         press("n", command: true)
-        let command = DeckCommand(name: "로그 출력 테스트", script: "printf 'RunDeck\\n'; sleep 1; echo 'stderr test' >&2; exit 23",
+        let command = DeckCommand(name: sample("Test Log Output", "로그 출력 테스트"),
+                                  script: "printf 'RunDeck\\n'; sleep 1; echo 'stderr test' >&2; exit 23",
                                   icon: .tests, pinned: true)
         ui.draft = command
         try await capture("editor")
@@ -560,26 +627,29 @@ enum PreviewRun {
         for item in engine.commands { try engine.deleteCommand(item.id) }
         for group in engine.groups { try engine.deleteGroup(group.id) }
         let examples: [(String, String, CommandIcon)] = [
-            ("테스트 앱 실행", "npm run dev", .app),
-            ("Mac 앱 빌드", "npm run build", .build),
-            ("iOS 실기기 빌드", "bash '실기기 빌드.command'", .phone),
-            ("테스트 서버 실행", "npm run dev", .server),
-            ("단위 테스트", "swift test", .tests),
-            ("Python 스크립트", "python3 main.py", .python),
-            ("릴리즈 빌드", "swift build -c release", .build),
-            ("리소스 확인", "ls -lh Resources", .folder)
+            (sample("Run Test App", "테스트 앱 실행"), "npm run dev", .app),
+            (sample("Build Mac App", "Mac 앱 빌드"), "npm run build", .build),
+            (sample("Build for iOS", "iOS 실기기 빌드"), sample("bash 'build-device.command'", "bash '실기기 빌드.command'"), .phone),
+            (sample("Start Server", "테스트 서버 실행"), "npm run dev", .server),
+            (sample("Unit Tests", "단위 테스트"), "swift test", .tests),
+            (sample("Python Script", "Python 스크립트"), "python3 main.py", .python),
+            (sample("Release Build", "릴리즈 빌드"), "swift build -c release", .build),
+            (sample("List Resources", "리소스 확인"), "ls -lh Resources", .folder)
         ]
         for (index, item) in examples.enumerated().reversed() {
             let sample = DeckCommand(name: item.0, directory: index < 2 ? "~/Projects/BookManager" : "~/Projects/Ridibook",
                                      script: item.1, icon: item.2, pinned: index == 0 || index == 2)
             try engine.save(sample)
         }
-        for name in ["북매니저", "리디북"] {
+        let bookManager = sample("BookManager", "북매니저")
+        let ridibook = sample("Ridibook", "리디북")
+        let testTools = sample("Test Tools", "테스트 도구")
+        for name in [bookManager, ridibook] {
             press("g", command: true)
             ui.groupDraft.name = name
             ui.namingGroup = false
-            ui.members = Set(engine.commands.filter { ($0.project == "BookManager") == (name == "북매니저") }.map(\.id))
-            if name == "북매니저" { try await capture("group-editor") }
+            ui.members = Set(engine.commands.filter { ($0.project == "BookManager") == (name == bookManager) }.map(\.id))
+            if name == bookManager { try await capture("group-editor") }
             press("s", command: true)
             ui.chooseGroup(.all)
         }
@@ -594,15 +664,15 @@ enum PreviewRun {
         precondition(window.frame.maxY == top && window.frame.minX == left)
         try await checkNavigation("grid")
         press("", code: 124)
-        precondition(ui.currentRow?.command.name == "Mac 앱 빌드")
+        precondition(ui.currentRow?.command.name == examples[1].0)
         press("", code: 125)
-        precondition(ui.currentRow?.command.name == "테스트 서버 실행")
+        precondition(ui.currentRow?.command.name == examples[3].0)
         press("", code: 125)
-        precondition(ui.currentRow?.command.name == "릴리즈 빌드")
+        precondition(ui.currentRow?.command.name == examples[6].0)
         press("", code: 123)
-        precondition(ui.currentRow?.command.name == "Python 스크립트")
+        precondition(ui.currentRow?.command.name == examples[5].0)
         press("", code: 126)
-        precondition(ui.currentRow?.command.name == "iOS 실기기 빌드")
+        precondition(ui.currentRow?.command.name == examples[2].0)
         press("3", command: true)
         precondition(ui.layout == .smallGrid)
         try await capture("compact")
@@ -611,24 +681,24 @@ enum PreviewRun {
         press("", code: 124)
         press("", code: 124)
         press("", code: 124)
-        precondition(ui.currentRow?.command.name == "Python 스크립트")
+        precondition(ui.currentRow?.command.name == examples[5].0)
         press("", code: 126)
-        precondition(ui.currentRow?.command.name == "Mac 앱 빌드")
+        precondition(ui.currentRow?.command.name == examples[1].0)
         press("", code: 125)
         press("", code: 123)
         press("1", command: true)
-        precondition(ui.layout == .list && ui.currentRow?.command.name == "iOS 실기기 빌드")
+        precondition(ui.layout == .list && ui.currentRow?.command.name == examples[2].0)
         ui.selection = nil
         try engine.setCollapsed(true, groupID: engine.groups[0].id)
-        precondition(ui.currentRow?.command.name == "iOS 실기기 빌드")
+        precondition(ui.currentRow?.command.name == examples[2].0)
         try await capture("folded")
-        ui.query = "북매니저"
+        ui.query = bookManager
         try await capture("search")
         precondition(ui.sections.flatMap(\.visibleRows).count == 2)
         ui.chooseGroup(.group(engine.groups[1].id))
         try await capture("filtered")
         press("n", command: true)
-        precondition(ui.draftGroupName == "리디북" && ui.draft.directory == "~/Projects/Ridibook")
+        precondition(ui.draftGroupName == ridibook && ui.draft.directory == "~/Projects/Ridibook")
         press("", code: 53)
         precondition(ui.screen == .list)
         ui.chooseGroup(.all)
@@ -679,7 +749,7 @@ enum PreviewRun {
         ui.previewHoveredRow = nil
         try await capture("context-ellipsis")
         guard ui.actionsOpen, abs(ui.actionFrame.minX - morePoint.x - 5) < 1, ui.currentRow?.id == second,
-              let index = ui.actions(for: ui.currentRow).firstIndex(where: { $0.title == "편집" }) else {
+              let index = ui.actions(for: ui.currentRow).firstIndex(where: { $0.title == localized("Edit") }) else {
             print("Ellipsis failed at \(morePoint), menu \(ui.actionFrame)")
             throw CocoaError(.userCancelled)
         }
@@ -697,7 +767,7 @@ enum PreviewRun {
         try await drag(first, onto: .command(third), after: true)
         precondition(ui.sections[1].rows[1].id == first)
         press("g", command: true)
-        ui.groupDraft.name = "테스트 도구"
+        ui.groupDraft.name = testTools
         press("i", command: true)
         press("", code: 124)
         precondition(ui.iconPicker.cursor == .terminal)
@@ -746,8 +816,9 @@ enum PreviewRun {
         precondition(ui.prompt != nil)
         ui.prompt = nil
         print("Drag, cancellation, empty group, and click verified")
-        let stopTest = DeckCommand(name: "작업 중지 테스트", script: "echo '준비 완료'; sleep 30", icon: .tests)
-        try engine.save(stopTest, groupName: "북매니저")
+        let stopTest = DeckCommand(name: sample("Stop a Job", "작업 중지 테스트"),
+                                   script: sample("echo 'Ready'; sleep 30", "echo '준비 완료'; sleep 30"), icon: .tests)
+        try engine.save(stopTest, groupName: bookManager)
         ui.chooseGroup(.group(engine.groups[0].id))
         for (key, name) in [("1", "stop-list"), ("2", "stop-grid"), ("3", "stop-small")] {
             press(key, command: true)
@@ -776,7 +847,7 @@ enum PreviewRun {
         ui.chooseGroup(.all)
         press("1", command: true)
         for i in 1...15 {
-            try engine.save(DeckCommand(name: "스크롤 테스트 \(i)", script: "true"), groupName: "테스트 도구")
+            try engine.save(DeckCommand(name: sample("Scroll Test \(i)", "스크롤 테스트 \(i)"), script: "true"), groupName: testTools)
         }
         try await capture("long-list")
         guard let start = ui.drag.frames[.command(stopTest.id)], let area = ui.drag.frames[.viewport] else {
@@ -798,7 +869,7 @@ enum PreviewRun {
         if fm.fileExists(atPath: localIcon.path) {
             ui.chooseGroup(.group(order[0]))
             ui.edit(stopTest)
-            ui.draftGroupName = "북매니저"
+            ui.draftGroupName = bookManager
             try ui.importIcon(from: localIcon)
             let iconID = ui.draft.customIconID!
             let invalid = temporary.appendingPathComponent("wrong.png")

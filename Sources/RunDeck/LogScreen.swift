@@ -32,10 +32,10 @@ struct LogScreen: View {
             if snapshot?.truncated == true && menu == nil {
                 Rule()
                 HStack {
-                    Text("마지막 256 KB를 표시합니다. 검색과 복사도 이 범위에 적용됩니다.")
+                    Text(localized("Only the last 256 KB are shown, searched and copied."))
                         .foregroundStyle(Theme.dim)
                     Spacer()
-                    Button("전체 로그 열기") { openLog() }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    Button(localized("Open Full Log")) { openLog() }.buttonStyle(.plain).foregroundStyle(Theme.accent)
                 }
                 .font(.system(size: 11.5))
                 .padding(.horizontal, 18)
@@ -43,20 +43,20 @@ struct LogScreen: View {
             }
             Footer {
                 if let size = snapshot?.size {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                    Text(Int64(size).formatted(.byteCount(style: .file).locale(AppLanguage.current.locale)))
                         .font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
                 Spacer()
-                Glyph("doc.text", "로그 파일 열기") { openLog() }
-                Glyph("doc.on.doc", "표시된 로그 복사") { ui.copied(snapshot?.text ?? "") }
+                Glyph("doc.text", localized("Open Log File")) { openLog() }
+                Glyph("doc.on.doc", localized("Copy Visible Log")) { ui.copied(snapshot?.text ?? "") }
                     .disabled(snapshot?.text.isEmpty != false || menu != nil)
                 if running {
-                    ShortcutButton(title: engine.stopping.contains(run.id) ? "중지 중" : "중지",
+                    ShortcutButton(title: engine.stopping.contains(run.id) ? localized("Stopping") : localized("Stop"),
                                    keys: "⌘.", tint: Theme.danger) { engine.stop(run.id) }
                         .disabled(engine.stopping.contains(run.id))
                 } else if let current = engine.command(run.command.id) {
                     ShortcutButton(title: current.script == run.command.script && current.path == run.command.path
-                                   ? "다시 실행" : "현재 명령어 실행", keys: "⌘R") {
+                                   ? localized("Run Again") : localized("Run Current Command"), keys: "⌘R") {
                         ui.execute(current)
                     }
                 }
@@ -75,7 +75,7 @@ struct LogScreen: View {
     private var header: some View {
         VStack(spacing: 9) {
             HStack(spacing: 10) {
-                Glyph("arrow.left", "돌아가기 (Esc)", filled: true) { ui.back() }
+                Glyph("arrow.left", localized("Back (Esc)"), filled: true) { ui.back() }
                 CommandTile(run.command, size: 28)
                 Text(run.command.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 StatePill(run: run, stopping: engine.stopping.contains(run.id))
@@ -87,17 +87,17 @@ struct LogScreen: View {
                             Button {
                                 ui.showLog(item.id)
                             } label: {
-                                let time = item.startedAt.formatted(.dateTime.month().day().hour().minute().second())
+                                let time = item.startTimeText
                                 Label("\(time) · \(item.status.title)", systemImage: item.id == run.id ? "checkmark" : item.status.symbol)
                             }
                         }
                     } label: {
-                        Label("기록 \(history.count)", systemImage: "clock.arrow.circlepath")
+                        Label(localized("History \(history.count)"), systemImage: "clock.arrow.circlepath")
                     }
                     .menuStyle(.borderlessButton).fixedSize()
                 }
                 if menu == nil {
-                    Glyph("magnifyingglass", "로그 검색 (⌘F)", filled: ui.findingLog) {
+                    Glyph("magnifyingglass", localized("Find in Log (⌘F)"), filled: ui.findingLog) {
                         ui.findingLog.toggle()
                         if ui.findingLog { focusSearch = true }
                     }
@@ -107,7 +107,7 @@ struct LogScreen: View {
                 Image(systemName: "folder")
                 Text(run.command.shortPath).truncationMode(.middle).lineLimit(1).help(run.command.path)
                 Spacer()
-                Text(run.startedAt.formatted(.dateTime.month().day().hour().minute().second()))
+                Text(run.startTimeText)
                 if running {
                     Text("·")
                     TimelineView(.periodic(from: .now, by: 0.5)) { time in
@@ -128,17 +128,17 @@ struct LogScreen: View {
     private var findBar: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
-            TextField("로그에서 찾기", text: $search)
+            TextField(localized("Find in log"), text: $search)
                 .focused($focusSearch).textFieldStyle(.plain)
                 .onSubmit { step(1) }
                 .onChange(of: search) { _, _ in match = 0 }
             if !search.isEmpty {
-                Text(matches == 0 ? "결과 없음" : "\(min(match + 1, matches)) / \(matches)")
+                Text(matches == 0 ? localized("No matches") : "\(min(match + 1, matches)) / \(matches)")
                     .foregroundStyle(Theme.dim)
-                Glyph("chevron.up", "이전 결과") { step(-1) }
-                Glyph("chevron.down", "다음 결과") { step(1) }
+                Glyph("chevron.up", localized("Previous match")) { step(-1) }
+                Glyph("chevron.down", localized("Next match")) { step(1) }
             }
-            Glyph("xmark", "검색 닫기 (Esc)") { ui.findingLog = false }
+            Glyph("xmark", localized("Close Search (Esc)")) { ui.findingLog = false }
         }
         .padding(.horizontal, 18)
         .frame(height: 38)
@@ -184,13 +184,13 @@ struct LogScreen: View {
                 Text(reason).foregroundStyle(Theme.danger).padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if snapshot?.text.isEmpty != false {
-                Text(running ? "출력을 기다리는 중…" : "출력된 내용이 없습니다.")
+                Text(running ? localized("Waiting for output…") : localized("No output."))
                     .foregroundStyle(Theme.dim)
                     .padding().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             if !follow && search.isEmpty {
                 Button { follow = true } label: {
-                    Label("맨 아래로", systemImage: "arrow.down")
+                    Label(localized("Jump to Bottom"), systemImage: "arrow.down")
                         .font(.system(size: 11.5, weight: .medium))
                         .padding(.horizontal, 10).frame(height: 29)
                         .background(Theme.raised, in: Capsule())
@@ -214,7 +214,7 @@ struct LogScreen: View {
                 loadError = nil
                 if let update { snapshot = update }
             } catch {
-                if !Task.isCancelled { loadError = "로그를 읽을 수 없습니다. \(error.localizedDescription)" }
+                if !Task.isCancelled { loadError = localized("Couldn’t read the log. \(error.localizedDescription)") }
                 return
             }
             if !running { return }
@@ -223,7 +223,7 @@ struct LogScreen: View {
     }
 
     private func openLog() {
-        if !NSWorkspace.shared.open(file) { ui.engine.warning = "로그 파일을 열 수 없습니다." }
+        if !NSWorkspace.shared.open(file) { ui.engine.warning = localized("Couldn’t open the log file.") }
     }
 }
 
@@ -264,7 +264,7 @@ private struct LogBox: NSViewRepresentable {
         view.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
         view.textColor = NSColor.textColor
         view.textContainerInset = NSSize(width: 13, height: 14)
-        view.setAccessibilityLabel("실행 로그")
+        view.setAccessibilityLabel(localized("Run Log"))
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
                                                name: NSScrollView.didLiveScrollNotification, object: scroll)
         return scroll

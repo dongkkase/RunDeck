@@ -43,6 +43,15 @@ swift scripts/render-icon.swift "$iconset"
 iconutil -c icns "$iconset" -o "$resources/RunDeck.icns"
 plutil -lint Resources/Info.plist
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
+for language in en ko; do
+    localized="$resources/$language.lproj"
+    mkdir -p "$localized"
+    for table in Localizable Icons InfoPlist; do
+        source_file="Sources/RunDeckCore/Resources/$language.lproj/$table.strings"
+        plutil -lint "$source_file"
+        install -m 644 "$source_file" "$localized/$table.strings"
+    done
+done
 # Strip debug symbols and local source paths before signing either architecture.
 strip -S -x -o "$app/Contents/MacOS/RunDeck" "$binaries/RunDeck"
 chmod 755 "$app/Contents/MacOS/RunDeck"

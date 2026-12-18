@@ -7,27 +7,27 @@ struct GroupMenu: View {
 
     private var title: String {
         switch ui.groupFilter {
-        case .all: "모든 그룹"
-        case .favorites: "즐겨찾기"
-        case .ungrouped: "그룹 없음"
-        case .group(let id): engine.group(id)?.name ?? "모든 그룹"
+        case .all: localized("All Groups")
+        case .favorites: localized("Favorites")
+        case .ungrouped: localized("No Group")
+        case .group(let id): engine.group(id)?.name ?? localized("All Groups")
         }
     }
 
     var body: some View {
         Menu {
-            Button("모든 그룹") { ui.chooseGroup(.all) }
-            Button("즐겨찾기") { ui.chooseGroup(.favorites) }
+            Button(localized("All Groups")) { ui.chooseGroup(.all) }
+            Button(localized("Favorites")) { ui.chooseGroup(.favorites) }
             Divider()
             ForEach(engine.groups) { group in
                 Button(group.name) { ui.chooseGroup(.group(group.id)) }
             }
-            Button("그룹 없음") { ui.chooseGroup(.ungrouped) }
+            Button(localized("No Group")) { ui.chooseGroup(.ungrouped) }
             Divider()
-            Button { ui.editGroup() } label: { Label("새 그룹", systemImage: "folder.badge.plus") }
+            Button { ui.editGroup() } label: { Label(localized("New Group"), systemImage: "folder.badge.plus") }
             if !engine.groups.isEmpty {
-                Button("모두 펼치기") { setAll(collapsed: false) }
-                Button("모두 접기") { setAll(collapsed: true) }
+                Button(localized("Expand All")) { setAll(collapsed: false) }
+                Button(localized("Collapse All")) { setAll(collapsed: true) }
             }
         } label: {
             HStack(spacing: 6) {
@@ -45,7 +45,7 @@ struct GroupMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("그룹 선택 · 새 그룹 (⌘G)")
+        .help(localized("Choose a group · New Group (⌘G)"))
     }
 
     private func setAll(collapsed: Bool) {
@@ -102,9 +102,9 @@ struct SectionHeading: View {
                 }
                 .buttonStyle(MovableButtonStyle(item: canFold ? .group(group) : nil))
                 .allowsHitTesting(canFold)
-                .help(canFold ? "클릭하여 접기 또는 펼치기 · 드래그하여 그룹 순서 변경" : section.title)
-                Glyph("pencil", "그룹 편집 · 명령어 여러 개 선택", color: Theme.dim, size: 23) { ui.editGroup(group) }
-                Glyph("plus", "이 그룹에 새 명령어 추가", color: Theme.dim, size: 23) { ui.addCommand(in: group) }
+                .help(canFold ? localized("Click to expand or collapse. Drag to reorder groups.") : section.title)
+                Glyph("pencil", localized("Edit the group and select commands"), color: Theme.dim, size: 23) { ui.editGroup(group) }
+                Glyph("plus", localized("Add a new command to this group"), color: Theme.dim, size: 23) { ui.addCommand(in: group) }
             } else {
                 heading
                 Spacer()
@@ -114,12 +114,12 @@ struct SectionHeading: View {
         .frame(height: 28)
         .contextMenu {
             if let group = section.group {
-                Button("이 그룹에 명령어 추가") { ui.addCommand(in: group) }
-                Button("그룹 편집") { ui.editGroup(group) }
+                Button(localized("Add Command to Group")) { ui.addCommand(in: group) }
+                Button(localized("Edit Group")) { ui.editGroup(group) }
                 Divider()
-                Button("그룹 위로 이동") { ui.attempt { try engine.moveGroup(group.id, by: -1) } }
+                Button(localized("Move Group Up")) { ui.attempt { try engine.moveGroup(group.id, by: -1) } }
                     .disabled(engine.groups.first?.id == group.id)
-                Button("그룹 아래로 이동") { ui.attempt { try engine.moveGroup(group.id, by: 1) } }
+                Button(localized("Move Group Down")) { ui.attempt { try engine.moveGroup(group.id, by: 1) } }
                     .disabled(engine.groups.last?.id == group.id)
             }
         }
@@ -141,11 +141,11 @@ struct NewGroupForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("새 그룹", systemImage: "folder.badge.plus")
+            Label(localized("New Group"), systemImage: "folder.badge.plus")
                 .font(.system(size: 16, weight: .semibold))
             HStack(spacing: 8) {
                 IconChooser()
-                TextField("그룹 이름", text: $ui.groupDraft.name)
+                TextField(localized("Group name"), text: $ui.groupDraft.name)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15))
                     .focused($focused)
@@ -155,18 +155,18 @@ struct NewGroupForm: View {
             .padding(.horizontal, 9).frame(height: 41)
             .background(Theme.terminal, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? Theme.accent : Theme.rule))
-            Text(ui.editError ?? "그룹을 만든 뒤 명령어를 끌어다 놓을 수 있습니다.")
+            Text(ui.editError ?? localized("Create a group, then drag commands into it."))
                 .font(.system(size: 12))
                 .foregroundStyle(ui.editError == nil ? Theme.dim : Theme.danger)
             HStack(spacing: 6) {
                 Button { ui.namingGroup = false } label: {
-                    Text("기존 명령어 선택…").foregroundStyle(Theme.label).frame(height: 30)
+                    Text(localized("Select Commands…")).foregroundStyle(Theme.label).frame(height: 30)
                 }
                 .buttonStyle(.plain)
                 Spacer()
-                Button { ui.back() } label: { Text("취소").frame(width: 58, height: 30) }
+                Button { ui.back() } label: { Text(localized("Cancel")).frame(width: 58, height: 30) }
                     .buttonStyle(SoftButton(filled: true))
-                ShortcutButton(title: "만들기", keys: "↩", tint: Theme.accent) { ui.save() }
+                ShortcutButton(title: localized("Create"), keys: "↩", tint: Theme.accent) { ui.save() }
             }
             .font(.system(size: 12.5, weight: .medium))
         }
@@ -192,18 +192,18 @@ struct GroupEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Glyph("arrow.left", "돌아가기 (Esc)", filled: true) { ui.back() }
-                Text(existing ? "그룹 편집" : "새 그룹").font(.system(size: 16, weight: .semibold))
+                Glyph("arrow.left", localized("Back (Esc)"), filled: true) { ui.back() }
+                Text(existing ? localized("Edit Group") : localized("New Group")).font(.system(size: 16, weight: .semibold))
                 Spacer()
                 if existing {
-                    Glyph("trash", "그룹 삭제", color: Theme.danger) { ui.deleteGroup() }
+                    Glyph("trash", localized("Delete Group"), color: Theme.danger) { ui.deleteGroup() }
                 }
             }
             .padding(.horizontal, 19).frame(height: PanelView.headerHeight)
             Rule()
             HStack(spacing: 10) {
                 IconChooser()
-                TextField("그룹 이름", text: $ui.groupDraft.name)
+                TextField(localized("Group name"), text: $ui.groupDraft.name)
                     .focused($focused).textFieldStyle(.plain).font(.system(size: 15))
                     .onChange(of: ui.groupDraft.name) { _, _ in ui.editError = nil }
             }
@@ -212,17 +212,17 @@ struct GroupEditor: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.rule))
             .padding(.horizontal, 20).padding(.top, 15)
             HStack(spacing: 8) {
-                Text("명령어 선택").fontWeight(.medium)
-                Text("\(ui.members.count)개").foregroundStyle(Theme.accent)
+                Text(localized("Select Commands")).fontWeight(.medium)
+                Text(localized("\(ui.members.count) selected")).foregroundStyle(Theme.accent)
                 Spacer()
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
-                TextField("이름 또는 폴더 검색", text: $query).textFieldStyle(.plain).frame(width: 137)
+                TextField(localized("Name or folder"), text: $query).textFieldStyle(.plain).frame(width: 137)
             }
             .font(.system(size: 12.5))
             .padding(.horizontal, 22).frame(height: 45)
             Rule()
             if commands.isEmpty {
-                Text(query.isEmpty ? "빈 그룹으로 저장한 뒤 명령어를 추가할 수 있습니다." : "검색 결과가 없습니다.")
+                Text(query.isEmpty ? localized("Save an empty group and add commands later.") : localized("No results found."))
                     .foregroundStyle(Theme.dim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -239,11 +239,11 @@ struct GroupEditor: View {
                 if let error = ui.editError {
                     Text(error).foregroundStyle(Theme.danger).lineLimit(1).help(error)
                 } else {
-                    Text("다른 그룹의 명령어를 선택하면 이 그룹으로 이동합니다.")
+                    Text(localized("Selected commands will move to this group."))
                         .font(.system(size: 11.5)).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Spacer()
-                ShortcutButton(title: "저장", keys: "⌘↩", tint: Theme.accent) { ui.save() }
+                ShortcutButton(title: localized("Save"), keys: "⌘↩", tint: Theme.accent) { ui.save() }
             }
         }
         .onAppear { focused = true }
@@ -272,6 +272,6 @@ struct GroupEditor: View {
             .font(.system(size: 11.5))
         }
         .buttonStyle(SoftButton(color: Theme.accent, filled: included))
-        .accessibilityValue(included ? "선택됨" : "선택 안 됨")
+        .accessibilityValue(included ? localized("Selected") : localized("Not selected"))
     }
 }

@@ -208,7 +208,7 @@ struct StopRunButton: View {
 
     var body: some View {
         let stopping = engine.stopping.contains(run.id)
-        let label = stopping ? "중지 중" : "중지"
+        let label = stopping ? localized("Stopping") : localized("Stop")
         Button {
             engine.stop(run.id)
         } label: {
@@ -243,7 +243,7 @@ struct StatePill: View {
             } else {
                 Image(systemName: run.status.symbol).font(.system(size: 11))
             }
-            Text(stopping ? "중지 중" : input?.title ?? run.status.title)
+            Text(stopping ? localized("Stopping") : input?.title ?? run.status.title)
                 .font(.system(size: 11.5, weight: .medium))
         }
         .foregroundStyle(color)
@@ -256,31 +256,35 @@ struct StatePill: View {
 
 struct Footer<Content: View>: View {
     @EnvironmentObject private var ui: Launcher
+    @State private var menuButtonFrame = CGRect.zero
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(spacing: 0) {
             Rule()
             HStack(spacing: 4) {
-                Button(action: ui.openSettings) {
+                Button { ui.openSettings(menuButtonFrame) } label: {
                     HStack(spacing: 6) {
                         Logo()
                         if !ui.narrow {
                             Text("RunDeck").foregroundStyle(Theme.label).fontWeight(.semibold)
                         }
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.dim)
+                        Image(systemName: "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.dim)
                     }
                     .frame(height: 30)
                     .padding(.horizontal, 6)
                 }
                 .buttonStyle(SoftButton())
-                .help("RunDeck 메뉴")
-                .accessibilityLabel("RunDeck 메뉴")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("launcherPanel")) } action: {
+                    menuButtonFrame = $0
+                }
+                .help(localized("RunDeck menu"))
+                .accessibilityLabel(localized("RunDeck menu"))
                 if ui.screen == .list {
                     Button { ui.openProjectLink(.coffee) } label: {
                         HStack(spacing: 5) {
                             Image(systemName: ProjectLink.coffee.symbol)
-                            if ui.panelSize.width >= 730 { Text("커피 후원") }
+                            if ui.panelSize.width >= 730 { Text(localized("Buy a Coffee")) }
                         }
                         .foregroundStyle(Theme.gold)
                         .padding(.horizontal, 7)
@@ -306,7 +310,7 @@ struct ActionsButton: View {
     var body: some View {
         HStack(spacing: 4) {
             Theme.rule.frame(width: 1, height: 15)
-            ShortcutButton(title: "작업", keys: "⌘K", tint: Theme.label) { ui.toggleActions(fromFooter: true) }
+            ShortcutButton(title: localized("Actions"), keys: "⌘K", tint: Theme.label) { ui.toggleActions(fromFooter: true) }
         }
     }
 }

@@ -49,7 +49,7 @@ final class CompletionAlerts: NSObject, UNUserNotificationCenterDelegate {
                 self.requesting = false
                 if let error { self.onError?(error.localizedDescription) }
                 if !allowed && explicit {
-                    self.onError?("시스템 설정의 알림에서 RunDeck을 허용하세요.")
+                    self.onError?(localized("Allow notifications for RunDeck in System Settings."))
                 }
                 let queued = self.pending
                 self.pending.removeAll()
@@ -70,7 +70,7 @@ final class CompletionAlerts: NSObject, UNUserNotificationCenterDelegate {
         guard granted == true else { return }
         let content = UNMutableNotificationContent()
         content.title = "\(run.command.name) · \(run.status.title)"
-        content.body = "\(run.resultText) · \(run.duration())  —  클릭하여 로그 보기"
+        content.body = localized("\(run.resultText) · \(run.duration())  —  Click to view the log")
         content.threadIdentifier = run.command.id.uuidString
         if run.status.isFailure { content.sound = .default }
         add(UNNotificationRequest(identifier: run.id.uuidString, content: content, trigger: nil))
@@ -102,7 +102,7 @@ final class CompletionAlerts: NSObject, UNUserNotificationCenterDelegate {
     static func inputNotification(_ run: RunRecord, title: String) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = "\(run.command.name) · \(title)"
-        content.body = "실행을 계속하려면 클릭해서 선택하거나 입력하세요."
+        content.body = localized("Click to make a selection or enter a response.")
         content.threadIdentifier = run.command.id.uuidString
         content.sound = .default
         return UNNotificationRequest(identifier: "input." + run.id.uuidString, content: content, trigger: nil)

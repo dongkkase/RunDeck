@@ -41,7 +41,7 @@ public enum InputRequest: Equatable, Sendable {
         return false
     }
 
-    public var title: String { isMenu ? "선택 대기" : "입력 대기" }
+    public var title: String { isMenu ? localized("Select an Option") : localized("Input Needed") }
 }
 
 public enum TerminalKey: Sendable {

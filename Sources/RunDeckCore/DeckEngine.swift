@@ -125,9 +125,9 @@ public final class DeckEngine: ObservableObject {
         var next = data
         var group = group
         group.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !group.name.isEmpty else { throw LaunchFailure.invalid("그룹 이름을 입력하세요.") }
+        guard !group.name.isEmpty else { throw LaunchFailure.invalid(localized("Enter a group name.")) }
         guard !groups.contains(where: { $0.id != group.id && $0.hasName(group.name) }) else {
-            throw LaunchFailure.invalid("같은 이름의 그룹이 이미 있습니다.")
+            throw LaunchFailure.invalid(localized("A group with this name already exists."))
         }
         if let index = groups.firstIndex(where: { $0.id == group.id }) {
             next.groups?[index] = group
@@ -178,7 +178,7 @@ public final class DeckEngine: ObservableObject {
 
     public func deleteCommand(_ id: UUID) throws {
         guard latest(for: id)?.status != .running else {
-            throw LaunchFailure.invalid("실행 중인 명령어는 중지한 뒤 삭제하세요.")
+            throw LaunchFailure.invalid(localized("Stop the running command before deleting it."))
         }
         var next = data
         next.commands.removeAll { $0.id == id }
@@ -226,7 +226,7 @@ public final class DeckEngine: ObservableObject {
                 finish(record.id, code: code, signal: signal, detail: detail)
             }
         } catch {
-            let message = "실행할 수 없습니다. \(error.localizedDescription)"
+            let message = localized("Couldn’t run the command. \(error.localizedDescription)")
             try? file.write(contentsOf: Data((message + "\n").utf8))
             finish(record.id, code: nil, signal: nil, detail: message)
         }
@@ -268,10 +268,10 @@ public final class DeckEngine: ObservableObject {
 
     public func sendLine(_ line: String, to id: UUID) throws {
         guard let terminal = processes[id]?.terminal, !stopping.contains(id) else {
-            throw LaunchFailure.invalid("이미 종료된 터미널입니다.")
+            throw LaunchFailure.invalid(localized("The terminal session has ended."))
         }
         guard line.utf8.count <= 900, !line.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
-            throw LaunchFailure.invalid("터미널 입력은 제어 문자 없이 한 줄에 900바이트까지 전송할 수 있습니다.")
+            throw LaunchFailure.invalid(localized("Enter a single line of up to 900 bytes without control characters."))
         }
         terminal.sendLine(line)
     }
@@ -308,7 +308,7 @@ public final class DeckEngine: ObservableObject {
         do {
             try storage.save(data)
         } catch {
-            warning = "실행 기록을 저장할 수 없습니다. \(error.localizedDescription)"
+            warning = localized("Couldn’t save the run history. \(error.localizedDescription)")
         }
     }
 }

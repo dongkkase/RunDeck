@@ -1,14 +1,15 @@
 import SwiftUI
+import RunDeckCore
 
 enum PanelTheme: String, CaseIterable {
     case system, light, dark, glass
 
     var name: String {
         switch self {
-        case .system: "시스템 설정"
-        case .light: "라이트"
-        case .dark: "다크"
-        case .glass: "리퀴드 글라스"
+        case .system: localized("System")
+        case .light: localized("Light")
+        case .dark: localized("Dark")
+        case .glass: localized("Liquid Glass")
         }
     }
 

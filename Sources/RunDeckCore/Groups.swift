@@ -58,7 +58,7 @@ extension DeckEngine {
         if filter == .favorites {
             let favorites = matches.filter(\.pinned)
             return favorites.isEmpty ? [] :
-                [CommandSection(group: nil, title: "즐겨찾기", commands: favorites, collapsed: false)]
+                [CommandSection(group: nil, title: localized("Favorites"), commands: favorites, collapsed: false)]
         }
 
         let buckets = Dictionary(grouping: matches) { command in
@@ -72,7 +72,7 @@ extension DeckEngine {
                                            collapsed: !searching && filter == .all && group.collapsed))
         }
         if (filter == .all || filter == .ungrouped), let other = buckets[nil] {
-            sections.append(CommandSection(group: nil, title: groups.isEmpty ? "명령어" : "그룹 없음",
+            sections.append(CommandSection(group: nil, title: groups.isEmpty ? localized("Commands") : localized("No Group"),
                                            commands: other, collapsed: false))
         }
         return sections

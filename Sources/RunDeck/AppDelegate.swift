@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             engine = try DeckEngine(root: DeckEngine.defaultRoot)
         } catch {
             let alert = NSAlert()
-            alert.messageText = "RunDeck 보관함을 열 수 없습니다."
+            alert.messageText = localized("Couldn’t open the RunDeck library.")
             alert.informativeText = "\(error.localizedDescription)\n\n\(DeckEngine.defaultRoot.path)"
             alert.runModal()
             NSApp.terminate(nil)
@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         alerts.onError = { [weak self] message in self?.engine.warning = message }
         ui.hide = { [weak self] in self?.hidePanel() }
         ui.didSwitchLayout = { [weak self] in self?.resizeForLayout() }
-        ui.openSettings = { [weak self] in self?.showMenu(fromPanel: true) }
+        ui.openSettings = { [weak self] button in self?.showMenu(fromFooter: button) }
         ui.willExecute = { [weak self] in self?.alerts.prepare() }
         engine.onInputChange = { [weak self] run, request in
             self?.alerts.inputChanged(run, request: request)
@@ -120,18 +120,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func installEditingMenu() {
         let bar = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "RunDeck 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: localized("Quit RunDeck"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let appItem = NSMenuItem()
         bar.addItem(appItem)
         appItem.submenu = appMenu
-        let edit = NSMenu(title: "편집")
-        edit.addItem(withTitle: "실행 취소", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "다시 실행", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: localized("Edit"))
+        edit.addItem(withTitle: localized("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: localized("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "잘라내기", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "복사", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "붙여넣기", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "모두 선택", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: localized("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: localized("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: localized("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: localized("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let editItem = NSMenuItem()
         bar.addItem(editItem)
         editItem.submenu = edit
@@ -166,11 +166,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !waiting.isEmpty {
             let symbol = waiting.count <= 50 ? "\(waiting.count).circle.fill" : "keyboard.fill"
             let configuration = NSImage.SymbolConfiguration(paletteColors: [.systemOrange])
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "입력 대기 \(waiting.count)개")?
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: localized("Awaiting input (\(waiting.count))"))?
                 .withSymbolConfiguration(configuration)
             button.imagePosition = .imageLeading
-            button.title = waiting.count <= 50 ? " 입력 대기" : " 입력 \(waiting.count)"
-            button.toolTip = "RunDeck · 입력 대기 \(waiting.count)개\n" + waiting.prefix(5).map(\.command.name).joined(separator: "\n")
+            let title = waiting.count <= 50 ? localized("Input Needed") : localized("Input \(waiting.count)")
+            button.title = " \(title)"
+            button.toolTip = localized("RunDeck · Awaiting input (\(waiting.count))\n") + waiting.prefix(5).map(\.command.name).joined(separator: "\n")
             return
         }
         let symbol = failures > 0 ? "exclamationmark.square.fill" : (active > 0 ? "play.square.fill" : "terminal")
@@ -183,13 +184,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.toolTip = "\(recentResult.command.name) · \(recentResult.resultText)"
         } else {
             button.title = active > 0 ? " \(active)" : ""
-            button.toolTip = "RunDeck · 실행 중 \(active)개 · 확인하지 않은 실패 \(failures)개"
+            button.toolTip = localized("RunDeck · Running \(active) · Unread failures \(failures)")
         }
     }
 
     @objc private func togglePanel(_ sender: Any?) {
         if NSApp.currentEvent?.type == .rightMouseDown || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-            showMenu(fromPanel: false)
+            showMenu()
         } else if !engine.waiting.isEmpty && (!panel.isVisible || !ui.showingWaiting) {
             showPanel()
             navigate { [weak self] in self?.ui.showWaiting() }
@@ -300,14 +301,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func navigate(_ action: @escaping () -> Void) {
         if ui.hasUnsavedDraft {
-            ui.prompt = Prompt(title: "변경사항을 버릴까요?", message: "저장하지 않은 내용은 사라집니다.",
-                               button: "버리기", perform: action)
+            ui.prompt = Prompt(title: localized("Discard changes?"), message: localized("Your unsaved changes will be lost."),
+                               button: localized("Discard"), perform: action)
         } else {
             action()
         }
     }
 
-    private func showMenu(fromPanel: Bool) {
+    private func showMenu(fromFooter buttonFrame: CGRect? = nil) {
         let menu = NSMenu()
         func add(_ title: String, _ selector: Selector) -> NSMenuItem {
             let item = menu.addItem(withTitle: title, action: selector, keyEquivalent: "")
@@ -318,15 +319,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(withTitle: "RunDeck \(version)", action: nil, keyEquivalent: "")
             menu.addItem(.separator())
         }
-        _ = add("명령어 보기", #selector(home))
-        _ = add("새 명령어…", #selector(newCommand))
-        _ = add("새 그룹…", #selector(newGroup))
-        _ = add("실행 기록", #selector(history))
+        _ = add(localized("Show Commands"), #selector(home))
+        _ = add(localized("New Command…"), #selector(newCommand))
+        _ = add(localized("New Group…"), #selector(newGroup))
+        _ = add(localized("History"), #selector(history))
         if !engine.waiting.isEmpty {
-            _ = add("입력 대기 \(engine.waiting.count)개", #selector(waiting))
+            _ = add(localized("Awaiting input (\(engine.waiting.count))"), #selector(waiting))
         }
         menu.addItem(.separator())
-        let themes = NSMenu(title: "테마")
+        let themes = NSMenu(title: localized("Theme"))
         for theme in PanelTheme.allCases {
             let item = themes.addItem(withTitle: theme.name, action: #selector(selectTheme(_:)), keyEquivalent: "")
             item.image = NSImage(systemSymbolName: theme.symbol, accessibilityDescription: nil)
@@ -334,8 +335,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.representedObject = theme.rawValue
             item.state = theme == ui.theme ? .on : .off
         }
-        menu.addItem(withTitle: "테마", action: nil, keyEquivalent: "").submenu = themes
-        let sizes = NSMenu(title: "창 크기")
+        menu.addItem(withTitle: localized("Theme"), action: nil, keyEquivalent: "").submenu = themes
+        let sizes = NSMenu(title: localized("Window Size"))
         let preferred = panel.preferences.size
         for preset in PanelPreset.allCases {
             let item = sizes.addItem(withTitle: preset.name, action: #selector(selectSize(_:)), keyEquivalent: "")
@@ -344,14 +345,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.state = preset.size == preferred ? .on : .off
         }
         if let size = preferred, !PanelPreset.allCases.contains(where: { $0.size == size }) {
-            sizes.addItem(withTitle: "사용자 지정 (\(Int(size.width)) × \(Int(size.height)))",
+            sizes.addItem(withTitle: localized("Custom (\(Int(size.width)) × \(Int(size.height)))"),
                           action: nil, keyEquivalent: "").state = .on
         }
-        menu.addItem(withTitle: "창 크기", action: nil, keyEquivalent: "").submenu = sizes
+        menu.addItem(withTitle: localized("Window Size"), action: nil, keyEquivalent: "").submenu = sizes
         menu.addItem(.separator())
-        add("입력 요청 알림", #selector(toggleInputAlerts)).state = alerts.inputEnabled ? .on : .off
-        add("완료 알림", #selector(toggleAlerts)).state = alerts.enabled ? .on : .off
-        _ = add("보관 폴더 열기", #selector(openStorage))
+        add(localized("Input Notifications"), #selector(toggleInputAlerts)).state = alerts.inputEnabled ? .on : .off
+        add(localized("Completion Notifications"), #selector(toggleAlerts)).state = alerts.enabled ? .on : .off
+        _ = add(localized("Open Library Folder"), #selector(openStorage))
         menu.addItem(.separator())
         for link in ProjectLink.allCases {
             let item = add(link.title, #selector(openProjectLink(_:)))
@@ -360,11 +361,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.toolTip = link.rawValue
         }
         menu.addItem(.separator())
-        _ = add("RunDeck 종료", #selector(quit))
+        _ = add(localized("Quit RunDeck"), #selector(quit))
         trackingMenu = true
         defer { trackingMenu = false }
-        if fromPanel {
-            menu.popUp(positioning: menu.items.last, at: NSPoint(x: 14, y: 47), in: panel.contentView)
+        if let buttonFrame {
+            guard !buttonFrame.isEmpty, let screen = panel.screen else { return }
+            let origin = panel.menuOrigin(for: menu.size, button: buttonFrame, in: screen.visibleFrame)
+            menu.popUp(positioning: nil, at: origin, in: nil)
         } else if let button = status.button {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 3), in: button)
         }
@@ -408,13 +411,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let dirty = ui.hasUnsavedDraft
         guard !active.isEmpty || dirty else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "RunDeck을 종료할까요?"
+        alert.messageText = localized("Quit RunDeck?")
         alert.informativeText = [
-            active.isEmpty ? nil : "실행 중인 명령어 \(active.count)개를 중지합니다.",
-            dirty ? "저장하지 않은 변경사항은 사라집니다." : nil
+            active.isEmpty ? nil : localized("This will stop all running commands (\(active.count))."),
+            dirty ? localized("Unsaved changes will be lost.") : nil
         ].compactMap { $0 }.joined(separator: "\n")
-        alert.addButton(withTitle: "취소")
-        alert.addButton(withTitle: "종료")
+        alert.addButton(withTitle: localized("Cancel"))
+        alert.addButton(withTitle: localized("Quit"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         guard !engine.active.isEmpty else { return .terminateNow }
         quitting = true
