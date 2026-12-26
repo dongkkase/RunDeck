@@ -1,7 +1,20 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import RunDeckCore
 import SwiftUI
+
+extension NSEvent {
+    var isSaveShortcut: Bool {
+        guard type == .keyDown, modifierFlags.intersection([.command, .option, .control, .shift]) == .command else {
+            return false
+        }
+        let key = charactersIgnoringModifiers?.lowercased()
+        if key == "s" || characters?.lowercased() == "s" { return true }
+        // A Korean input source can report ㄴ for S. Respect remapped Latin layouts.
+        return keyCode == kVK_ANSI_S && key?.first?.isASCII != true
+    }
+}
 
 final class LauncherPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -42,7 +55,7 @@ final class LauncherPanel: NSPanel {
             }
         }
         if event.type == .keyDown,
-           (firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+           event.isSaveShortcut || (firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
            launcher?.handle(event) == true {
             return
         }
@@ -66,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var recentResult: RunRecord?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installEditingMenu()
         #if DEBUG
         if CommandLine.arguments.contains("--render-previews") {
             PreviewRun.start()
@@ -82,7 +96,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSApp.terminate(nil)
             return
         }
-        installEditingMenu()
         ui = Launcher(engine)
         alerts = CompletionAlerts()
         alerts.onOpen = { [weak self] id in

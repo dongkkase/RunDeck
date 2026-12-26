@@ -9,6 +9,7 @@ struct CommandList: View {
     var body: some View {
         let sections = ui.sections
         let selected = ui.currentRow
+        let revealGroup = ui.revealGroup
         VStack(spacing: 0) {
             search
             Rule()
@@ -30,11 +31,14 @@ struct CommandList: View {
                     }
                     .dropZone(.viewport)
                     .onChange(of: selected?.id, initial: true) { _, id in
-                        if let id, ui.revealGroup == nil, !ui.actionsOpen { reader.scrollTo(id) }
+                        // A saved group takes precedence over the first command on this render.
+                        if let id, revealGroup == nil, !ui.actionsOpen { reader.scrollTo(id) }
                     }
-                    .task(id: ui.revealGroup) {
-                        guard let id = ui.revealGroup else { return }
-                        reader.scrollTo(id.uuidString, anchor: .center)
+                    .task(id: revealGroup) {
+                        guard let id = revealGroup else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled, ui.revealGroup == id else { return }
+                        reader.scrollTo("heading-\(id.uuidString)", anchor: .center)
                         ui.revealGroup = nil
                     }
                 }
@@ -107,7 +111,7 @@ struct CommandList: View {
     private func sectionContents(_ section: DeckSection, selection: UUID?) -> some View {
         SectionHeading(section: section)
             .dropZone(.heading(section.group?.id))
-            .id(section.id)
+            .id("heading-\(section.id)")
         if !section.collapsed, section.rows.isEmpty, let group = section.group {
             ZStack {
                 RoundedRectangle(cornerRadius: 9)

@@ -8,7 +8,7 @@ macOS 14 or later · Apple Silicon and Intel · English and Korean
 
 > **Before you install**
 >
-> RunDeck 1.3.2 is signed with a Developer ID. It has not been notarized by Apple, so macOS may block the downloaded app. Read [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
+> RunDeck 1.4.0 is signed with a Developer ID. It has not been notarized by Apple, so macOS may block the downloaded app. Read [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
 
 ![RunDeck with a compact grid of commands grouped by project](docs/en/social-preview.png)
 
@@ -44,11 +44,16 @@ Expect `RunDeck-macOS-universal.zip: OK`. If the checksum differs, discard the d
 - **Groups** — Drag commands to reorder them or [move them into a different group](docs/en/move-empty.png). To [reorder groups](docs/en/move-group.png), clear the search and drag their headings in **All Groups**. Press **Esc** to cancel a drag.
 - **Folders** — Use **Recent** to choose from the ten most recent working directories. Adding a command to a group preselects a directory if all its commands share one.
 - **Icons** — Press **⌘I** in the editor to search 240 symbols by English or Korean keywords. Pick a tint or press **⌘O** to import an image, ICNS, ICO or a Mac app icon.
+- **Project icons** — The **Main Icon** tab shows up to 12 images from the working directory, prioritizing app icons and logos. For groups, all selected commands must share a directory. RunDeck skips the home directory, build output and dependencies. **Frequently Used** lists the most common icons across saved commands and groups.
+- **Badges** — Open the [Badge tab](docs/en/icon-badges.png) or press **⇧⌘I** while editing. Pick iOS, Android, TV, Phone or another symbol for the [upper-right corner of the main icon](docs/en/badge-grid.png). Set the badge color independently or choose **No Badge** to remove it.
+- **Apply and save** — The picker stays open while you choose the main icon and optional badge. Switch tabs to preview them together. Click **Apply** or press **Return** to update the editor, or press **Esc** to cancel. Press **⌘S** in the editor to save the command or group.
 - **Appearance** — Click **RunDeck** in the bottom-left corner to open the menu beside the button. You can also right-click the menu bar icon. **Theme** switches between [light](docs/en/theme-light.png), [dark](docs/en/theme-dark.png), system and [Liquid Glass](docs/en/theme-glass.png). Native glass requires macOS 26 or later. Drag the panel edges or use **Window Size** to choose a preset.
 
 ## Interactive commands
 
 When a command needs your attention, click the **Input Needed** badge. If several commands are waiting, choose one from the [waiting list](docs/en/input-waiting.png). Use the arrow keys and **Return** for a selection menu. For a [text prompt](docs/en/input-line.png), type a response and press **Return**.
+
+When the last line in an interactive terminal reads `Enter 키를 누르면 종료합니다` (“Press Enter to exit”), RunDeck sends **Return** once without showing an input notification. The script’s exit code determines the result.
 
 ![Example of choosing an iOS device with the arrow keys](docs/en/input-menu.png)
 
@@ -73,9 +78,11 @@ Choose **Detect Automatically** for automatic detection, **Always Interactive** 
 | Keys | Action |
 | --- | --- |
 | ⌘N / ⌘G | Create a command / group |
+| ⌘I / ⇧⌘I | Open the Main Icon / Badge tab in the editor |
+| Arrow keys / Return | Navigate icons / apply both tabs together |
 | ⌘E / ⌘D / ⌘P | Edit / duplicate / toggle favorite |
 | ⌘K | Open the action menu |
-| ⌘S / ⌘Return | Save changes |
+| ⌘S | Save the command or group |
 | ⌘F | Search commands, icons or displayed log text |
 | ⌘R / ⌘. | Run the current command again / stop |
 | Esc / ⌘W / ⌘Q | Back / hide panel / quit |
@@ -99,6 +106,8 @@ The debug checks use a temporary library and save screenshots under `.build/prev
 ```bash
 swift build
 .build/debug/RunDeck --render-previews
+.build/debug/RunDeck --render-previews --check-icons
+.build/debug/RunDeck --render-previews --check-save
 .build/debug/RunDeck --render-previews --check-input
 .build/debug/RunDeck --render-previews --check-appearance
 .build/debug/RunDeck --render-previews --check-language -AppleLanguages '(ko-KR, en)'

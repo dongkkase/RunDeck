@@ -152,6 +152,133 @@ final class IconTests: XCTestCase {
         XCTAssertThrowsError(try ImportedIcon(from: file))
     }
 
+    func testProjectIconDiscoveryPrioritizesAppAssetsAndSkipsDependencies() async throws {
+        let fm = FileManager.default
+        let folder = root.appendingPathComponent("테스트 프로젝트")
+        func write(_ path: String, _ size: Int) throws {
+            let url = folder.appendingPathComponent(path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try png(width: size, height: size).write(to: url)
+        }
+        try write("ios/App/Assets.xcassets/AppIcon.appiconset/phone.png", 32)
+        try write("ios/App/Assets.xcassets/AppIcon.appiconset/store.png", 120)
+        try write("android/app/src/main/res/mipmap-mdpi/ic_launcher.png", 26)
+        try write("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", 100)
+        try write("assets/logo.PNG", 64)
+        try write("public/logo.png", 64)
+        try write("브랜드.png", 96)
+        for (i, path) in ["build", "node_modules/pkg", "ios/Pods", ".git", "dist", "vendor"].enumerated() {
+            try write("\(path)/icon.png", 50 + i)
+        }
+        try write("docs/screenshot.png", 82)
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("AppIcon.png"))
+        let outside = root.appendingPathComponent("outside")
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+        try png(width: 72, height: 72).write(to: outside.appendingPathComponent("icon.png"))
+        try fm.createSymbolicLink(at: folder.appendingPathComponent("linked"), withDestinationURL: outside)
+        try fm.createSymbolicLink(at: folder.appendingPathComponent("link.png"),
+                                  withDestinationURL: outside.appendingPathComponent("icon.png"))
+
+        let icons = await ProjectIcon.discover(in: folder)
+        XCTAssertEqual(icons.count, 4, "\(icons.map(\.path))")
+        XCTAssertEqual(Set(icons.prefix(2).map(\.path)), [
+            "ios/App/Assets.xcassets/AppIcon.appiconset/store.png",
+            "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+        ])
+        XCTAssertEqual(icons.filter { $0.path.lowercased().hasSuffix("logo.png") }.count, 1)
+        XCTAssertEqual(icons.last?.path, "브랜드.png")
+        let missing = await ProjectIcon.discover(in: root.appendingPathComponent("missing"))
+        XCTAssertTrue(missing.isEmpty)
+    }
+
+    func testProjectIconSuggestionsAreBounded() async throws {
+        for i in 0..<20 {
+            try png(width: 40 + i, height: 40 + i).write(to: root.appendingPathComponent("logo\(i).png"))
+        }
+        let icons = await ProjectIcon.discover(in: root)
+        XCTAssertEqual(icons.count, 12)
+        XCTAssertEqual(Set(icons.map(\.path)).count, 12)
+    }
+
+    func testProjectIconReusesPendingAndSavedThumbnails() async throws {
+        let file = root.appendingPathComponent("icon.png")
+        try png().write(to: file)
+        let icon = try ImportedIcon(from: file)
+        let pending = await ProjectIcon.discover(in: root, pending: icon)
+        XCTAssertEqual(pending.first?.id, icon.id)
+        let saved = root.appendingPathComponent("saved.dat")
+        try icon.png.write(to: saved)
+        let images = await ProjectIcon.discover(in: root, existing: [icon.id: saved])
+        XCTAssertEqual(images.first?.id, icon.id)
+        try png(width: 90, height: 90).write(to: file)
+        let changed = await ProjectIcon.discover(in: root, existing: [icon.id: saved])
+        XCTAssertNotNil(changed.first)
+        XCTAssertNotEqual(changed.first?.id, icon.id)
+    }
+
+    @MainActor
+    func testFrequentIconsCountSavedCommandsAndGroupsSeparatelyFromBadges() throws {
+        let engine = try DeckEngine(root: root)
+        let file = root.appendingPathComponent("logo.png")
+        try png().write(to: file)
+        let image = try ImportedIcon(from: file)
+        var first = DeckCommand(name: "Phone", script: "true", icon: .bug)
+        first.customIconID = image.id
+        first.subIcon = IconBadge(.apple)
+        try engine.save(first, importing: image)
+        var second = first
+        second.id = UUID()
+        second.subIcon = IconBadge(.android)
+        try engine.save(second)
+        var group = DeckGroup(name: "Apps")
+        group.icon = .build
+        group.subIcon = IconBadge(.apple, tint: .orange)
+        try engine.saveGroup(group, members: [])
+        let frequent = engine.frequentIcons()
+        XCTAssertEqual(Array(frequent.prefix(2)), [.image(image.id), .symbol(.build)])
+        XCTAssertFalse(frequent.contains(.symbol(.bug)))
+        XCTAssertEqual(frequent.filter { $0 == .image(image.id) }.count, 1)
+        XCTAssertEqual(engine.frequentIcons(badges: true), [.symbol(.apple), .symbol(.android)])
+        try engine.deleteCommand(first.id)
+        XCTAssertEqual(engine.frequentIcons().first, .symbol(.build))
+        try engine.deleteCommand(second.id)
+        XCTAssertFalse(engine.frequentIcons().contains(.image(image.id)))
+    }
+
+    @MainActor
+    func testBadgePreservesMainImageAndRunSnapshotAcrossRelaunch() async throws {
+        let file = root.appendingPathComponent("icon.png")
+        try png().write(to: file)
+        let image = try ImportedIcon(from: file)
+        var command = DeckCommand(name: "App", directory: root.path, script: "true")
+        var group = DeckGroup(name: "Devices")
+        XCTAssertNil(try JSONDecoder().decode(DeckCommand.self, from: JSONEncoder().encode(command)).subIcon)
+        XCTAssertNil(try JSONDecoder().decode(DeckGroup.self, from: JSONEncoder().encode(group)).subIcon)
+        command.customIconID = image.id
+        command.subIcon = IconBadge(.android, tint: .green)
+        group.icon = .folder
+        group.subIcon = IconBadge(.tv)
+        command.groupID = group.id
+        let run: UUID
+        do {
+            let engine = try DeckEngine(root: root)
+            try engine.saveGroup(group, members: [])
+            try engine.save(command, importing: image)
+            run = try engine.start(command)
+            for _ in 0..<150 where !engine.active.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(engine.run(run)?.status, .succeeded)
+            command.subIcon = nil
+            try engine.save(command)
+        }
+        try FileManager.default.removeItem(at: file)
+        let reopened = try DeckEngine(root: root)
+        XCTAssertEqual(reopened.command(command.id), command)
+        XCTAssertEqual(reopened.group(group.id), group)
+        XCTAssertEqual(reopened.run(run)?.command.subIcon, IconBadge(.android, tint: .green))
+        XCTAssertEqual(try Data(contentsOf: reopened.iconURL(image.id)), image.png)
+        XCTAssertEqual(reopened.frequentIcons(badges: true), [.symbol(.tv)])
+    }
+
     @MainActor
     func testSharedIconStaysUntilLastReferenceRemoved() async throws {
         let file = root.appendingPathComponent("original.png")

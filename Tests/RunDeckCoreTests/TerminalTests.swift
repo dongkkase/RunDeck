@@ -65,6 +65,48 @@ final class TerminalTests: XCTestCase {
         XCTAssertNil(TerminalSession.detectPrompt("Warning:\n", mode: 0))
     }
 
+    func testExitPromptMatchesOnlyTheLastNonblankLine() {
+        XCTAssertTrue(TerminalSession.isExitPrompt("완료\n  Enter 키를 누르면 종료합니다. \n"))
+        XCTAssertTrue(TerminalSession.isExitPrompt("Enter키를 누르면 종료합니다…"))
+        XCTAssertFalse(TerminalSession.isExitPrompt("예시: Enter 키를 누르면 종료합니다"))
+        XCTAssertFalse(TerminalSession.isExitPrompt("Enter 키를 누르면 종료합니다. 계속할까요?"))
+        XCTAssertFalse(TerminalSession.isExitPrompt("Enter 키를 누르면 계속합니다"))
+        XCTAssertFalse(TerminalSession.isExitPrompt("Enter 키를 누르면 종료합니다\nPassword: "))
+    }
+
+    @MainActor
+    func testExitPromptAutomaticallySendsEnterAndPreservesExitCode() async throws {
+        let engine = try DeckEngine(root: root)
+        engine.onInputChange = { _, _ in XCTFail("Exit prompt should not request input") }
+        let script = """
+            printf 'Enter 키를 누르면 종료합니다'
+            read -r answer && test -z "$answer" || exit 1
+            printf 'done\\n'
+            exit 17
+            """
+        let id = try engine.start(DeckCommand(name: "exit", directory: root.path, script: script, shell: .bash))
+        try await wait(engine, id) { engine.active.isEmpty }
+        XCTAssertEqual(engine.run(id)?.exitCode, 17)
+        XCTAssertEqual(engine.run(id)?.status, .failed)
+        XCTAssertTrue(try XCTUnwrap(LogReader.read(engine.logURL(id))).text.hasSuffix("done\n"))
+    }
+
+    @MainActor
+    func testExitPromptDoesNotAnswerNextQuestion() async throws {
+        let engine = try DeckEngine(root: root)
+        let script = """
+            printf '\\033[32mEnter 키를 누르면 종료합니다...\\033[0m\\n'
+            read -r
+            printf 'Enter 키를 누르면 종료합니다.\\nContinue? [y/N] '
+            read -r answer && test "$answer" = y
+            """
+        let id = try engine.start(DeckCommand(name: "next", directory: root.path, script: script, shell: .bash))
+        try await wait(engine, id) { engine.inputRequests[id] == .line(secure: false) }
+        try engine.sendLine("y", to: id)
+        try await wait(engine, id) { engine.active.isEmpty }
+        XCTAssertEqual(engine.run(id)?.status, .succeeded)
+    }
+
     func testNumberedOptionsSkipUnavailableRows() throws {
         let decoder = TerminalDecoder()
         _ = decoder.consume(Data("\u{1b}[?1049h\u{1b}[1;7m> 1. One\u{1b}[0;2m\r\n  2. Offline\u{1b}[m\r\n  3. Three".utf8))

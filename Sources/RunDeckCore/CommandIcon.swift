@@ -1,5 +1,15 @@
 import Foundation
 
+public struct IconBadge: Codable, Equatable, Sendable {
+    public let icon: CommandIcon
+    public let tint: IconTint?
+
+    public init(_ icon: CommandIcon, tint: IconTint? = nil) {
+        self.icon = icon
+        self.tint = tint
+    }
+}
+
 public enum IconTint: String, CaseIterable, Codable, Sendable {
     case red, coral, orange, gold, green, mint, sky, blue, indigo, violet, pink, silver
 

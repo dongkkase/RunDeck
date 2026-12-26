@@ -92,12 +92,23 @@ final class TerminalSession: @unchecked Sendable {
         if request?.isMenu == true { publish(nil) }
         let work = DispatchWorkItem { [weak self] in
             guard let self, !closed, decoder.screen == nil else { return }
-            let mode = rd_terminal_mode(master)
             let text = LogReader.clean(String(decoding: transcriptTail, as: UTF8.self))
-            publish(Self.detectPrompt(text, mode: mode))
+            if Self.isExitPrompt(text) {
+                writeLine("")
+                return
+            }
+            publish(Self.detectPrompt(text, mode: rd_terminal_mode(master)))
         }
         pending = work
         io.asyncAfter(deadline: .now() + .milliseconds(450), execute: work)
+    }
+
+    static func isExitPrompt(_ text: String) -> Bool {
+        // A script can print the exit prompt on its own line before calling read.
+        let tail = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let line = tail.components(separatedBy: .newlines).last ?? ""
+        let prompt = #"(?i)^\s*Enter\s*키를\s+누르면\s+종료합니다[.…:：]*$"#
+        return line.range(of: prompt, options: .regularExpression) != nil
     }
 
     static func detectPrompt(_ text: String, mode: Int32) -> InputRequest? {
@@ -131,10 +142,14 @@ final class TerminalSession: @unchecked Sendable {
             guard !closed, request?.isMenu != true, request != .keys else { return }
             pending?.cancel()
             let hidden = request == .line(secure: true) || (rd_terminal_mode(master) & 2 != 0)
-            guard writeInput(text + "\r", hidden: hidden) else { return }
-            transcriptTail = Data()
-            publish(nil)
+            writeLine(text, hidden: hidden)
         }
+    }
+
+    private func writeLine(_ text: String, hidden: Bool = false) {
+        guard writeInput(text + "\r", hidden: hidden) else { return }
+        transcriptTail = Data()
+        publish(nil)
     }
 
     @discardableResult

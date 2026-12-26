@@ -149,7 +149,7 @@ struct CommandEditor: View {
                         .lineLimit(1).truncationMode(.tail).help(problem)
                 }
                 Spacer(minLength: 4)
-                ShortcutButton(title: localized("Save"), keys: "⌘↩", tint: Theme.accent) { ui.save() }
+                ShortcutButton(title: localized("Save"), keys: "⌘S", tint: Theme.accent) { ui.save() }
             }
         }
         .onAppear { nameFocused = true }

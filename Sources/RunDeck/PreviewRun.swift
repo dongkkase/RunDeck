@@ -50,6 +50,12 @@ enum PreviewRun {
         ui.visible = true
         ui.didSwitchLayout = { [weak window] in window?.fitLayout(availableHeight: 900) }
 
+        if CommandLine.arguments.contains("--check-save") {
+            try await checkSaveShortcut(ui: ui, window: window)
+            window.orderOut(nil)
+            return
+        }
+
         func capture(_ name: String, fit: Bool = true) async throws {
             if fit { window.fitLayout(availableHeight: 900) }
             try await Task.sleep(for: .milliseconds(350))
@@ -75,11 +81,13 @@ enum PreviewRun {
             return
         }
 
-        func press(_ key: String, code: UInt16 = 0, command: Bool = false) {
-            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: command ? .command : [],
+        func press(_ key: String, code: UInt16 = 0, command: Bool = false, shift: Bool = false) {
+            var modifiers: NSEvent.ModifierFlags = command ? .command : []
+            if shift { modifiers.insert(.shift) }
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                          timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                          characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
-            precondition(ui.handle(event))
+            precondition(command ? window.performKeyEquivalent(with: event) : ui.handle(event))
         }
 
         // Inject only into this offscreen test window. No system-wide events.
@@ -92,6 +100,166 @@ enum PreviewRun {
                                            pressure: type == .leftMouseUp || type == .rightMouseUp ? 0 : 1)!
             window.sendEvent(event)
             try await Task.sleep(for: .milliseconds(60))
+        }
+
+        if CommandLine.arguments.contains("--check-icons") {
+            let project = temporary.appendingPathComponent("RunDeck")
+            let asset = project.appendingPathComponent("Assets.xcassets/AppIcon.appiconset/AppIcon.png")
+            try fm.createDirectory(at: asset.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("docs/app-icon.png"),
+                            to: asset)
+            func waitForProject() async throws {
+                for _ in 0..<100 where ui.iconPicker.projects.isEmpty {
+                    try await Task.sleep(for: .milliseconds(30))
+                }
+                guard ui.iconPicker.projects.first?.path == "Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                      ui.iconPicker.sections.prefix(2).map(\.id) == [.project, .frequent] else {
+                    print("Missing project suggestions on", ui.screen, ui.iconPicker.folder as Any,
+                          ui.iconPicker.sections.map(\.id))
+                    throw CocoaError(.fileReadUnknown)
+                }
+            }
+            func click(_ x: CGFloat, _ y: CGFloat) async throws {
+                try await mouse(.leftMouseDown, CGPoint(x: x, y: y))
+                try await mouse(.leftMouseUp, CGPoint(x: x, y: y))
+            }
+
+            let command = DeckCommand(name: sample("Build Android", "Android 빌드"), directory: project.path,
+                                      script: "./gradlew assembleDebug", icon: .build)
+            ui.edit(command)
+            ui.draftGroupName = "RunDeck"
+            press("i", command: true)
+            try await waitForProject()
+            try await capture("project-icons", fit: false)
+            try await click(78, 150)
+            guard ui.iconPickerOpen, ui.draft == command, let id = ui.iconPicker.main?.imageID,
+                  ui.image(for: id) != nil, !fm.fileExists(atPath: engine.iconURL(id).path) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let pickerID = ui.iconPicker.id
+            try await click(205, 41)
+            guard ui.iconPicker.editingBadge, ui.iconPicker.main == .image(id) else { throw CocoaError(.userCancelled) }
+            try await click(190, 151)
+            precondition(ui.iconPickerOpen && ui.draft == command && ui.iconPicker.subIcon == IconBadge(.android))
+            try await capture("icon-badges", fit: false)
+            press("i", command: true)
+            precondition(ui.iconPicker.id == pickerID && ui.iconPicker.cursor?.choice == .image(id))
+            press("i", command: true, shift: true)
+            precondition(ui.iconPicker.cursor?.choice == .symbol(.android))
+            press("s", command: true)
+            press("\r", code: 36, command: true)
+            precondition(ui.iconPickerOpen && ui.draft == command && engine.command(command.id) == nil)
+            try await click(567, 441)
+            guard !ui.iconPickerOpen, ui.draft.subIcon == IconBadge(.android), ui.draft.customIconID == id else {
+                throw CocoaError(.userCancelled)
+            }
+            let applied = ui.draft
+            press("i", command: true)
+            ui.iconPicker.reset(isGroup: false)
+            press("i", command: true, shift: true)
+            ui.iconPicker.reset(isGroup: false)
+            press("", code: 53)
+            precondition(!ui.iconPickerOpen && ui.draft == applied)
+            press("\r", code: 36, command: true)
+            precondition(ui.screen == .editor && engine.command(command.id) == nil && !fm.fileExists(atPath: engine.iconURL(id).path))
+            press("s", command: true)
+            guard let saved = engine.command(command.id), fm.fileExists(atPath: engine.iconURL(id).path) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            ui.edit(saved, duplicate: true)
+            ui.draft.name = sample("Build iOS", "iOS 빌드")
+            ui.draft.script = "xcodebuild -scheme RunDeck"
+            press("i", command: true)
+            try await waitForProject()
+            ui.iconPicker.filters.query = "AppIcon.png"
+            press("\r", code: 36)
+            precondition(ui.draft.customIconID == id && ui.draft.subIcon == IconBadge(.android))
+            press("i", command: true, shift: true)
+            ui.iconPicker.filters.query = "iOS"
+            press("\r", code: 36)
+            precondition(ui.draft.subIcon == IconBadge(.apple))
+            press("s", command: true)
+            for icon in [CommandIcon.tv, .phone, .tablet, .mac] {
+                ui.edit(saved, duplicate: true)
+                ui.draft.name = sample("Build \(icon.name)", "\(icon.name) 빌드")
+                ui.draft.script = "./build.sh \(icon.rawValue)"
+                ui.openIconPicker(badge: true)
+                ui.iconPicker.filters.query = icon.name
+                press("\r", code: 36)
+                precondition(ui.draft.subIcon == IconBadge(icon))
+                press("s", command: true)
+            }
+            guard let group = engine.group(saved.groupID) else { throw CocoaError(.fileReadUnknown) }
+            ui.editGroup(group)
+            ui.openIconPicker()
+            try await waitForProject()
+            precondition(engine.frequentIcons().first == .image(id))
+            precondition(ui.iconPicker.projects.first?.id == id)
+            precondition(!ui.iconPicker.sections[1].items.contains { $0.choice == .image(id) })
+            ui.iconPicker.select(ui.iconPicker.sections[0].items[0])
+            ui.openIconPicker(badge: true)
+            ui.iconPicker.tint = .orange
+            ui.iconPicker.filters.query = "build"
+            precondition(ui.groupDraft == group && ui.iconPicker.main == .image(id))
+            press("\r", code: 36)
+            precondition(!ui.iconPickerOpen && ui.groupDraft.customIconID == id)
+            press("\r", code: 76, command: true)
+            precondition(ui.screen == .groupEditor && engine.group(group.id) == group)
+            press("s", command: true)
+            precondition(engine.group(group.id)?.subIcon == IconBadge(.build, tint: .orange))
+            try await Task.sleep(for: .milliseconds(350))
+            guard let heading = ui.drag.frames[.heading(group.id)], let viewport = ui.drag.frames[.viewport],
+                  viewport.contains(heading) else {
+                print("Saved group's icon is outside the command list", ui.drag.frames[.heading(group.id)] as Any,
+                      ui.drag.frames[.viewport] as Any)
+                try await capture("badge-group-error", fit: false)
+                throw CocoaError(.userCancelled)
+            }
+            ui.chooseGroup(.group(group.id))
+            try await capture("badge-list", fit: false)
+            ui.switchLayout(.grid)
+            window.fit(NSSize(width: PanelView.size.width, height: 400), topLeft: window.frame.origin)
+            try await capture("badge-grid", fit: false)
+            ui.switchLayout(.smallGrid)
+            try await capture("badge-compact")
+            window.applyTheme(.light)
+            window.fit(PanelView.minimumSize, topLeft: window.frame.origin)
+            ui.edit(saved)
+            ui.openIconPicker(badge: true)
+            try await capture("badge-small", fit: false)
+            precondition(ui.iconPicker.projects.isEmpty)
+            ui.iconPicker.tint = .pink
+            press("", code: 53)
+            precondition(ui.draft == saved)
+            ui.openIconPicker(badge: true)
+            ui.iconPicker.reset(isGroup: false)
+            precondition(ui.iconPickerOpen && ui.draft == saved)
+            ui.applyIcons()
+            precondition(ui.draft.subIcon == nil && ui.draft.customIconID == id)
+            ui.openIconPicker()
+            try await waitForProject()
+            try await capture("project-small", fit: false)
+            press("", code: 53)
+
+            // Start with the badge, then change both tints without mutating the saved command.
+            press("i", command: true, shift: true)
+            press("", code: 124)
+            ui.iconPicker.tint = .pink
+            press("i", command: true)
+            try await waitForProject()
+            ui.iconPicker.filters.query = "build"
+            ui.iconPicker.select(ui.iconPicker.cursor!)
+            ui.iconPicker.tint = .indigo
+            press("i", command: true, shift: true)
+            precondition(ui.iconPicker.subIcon == IconBadge(.apple, tint: .pink))
+            precondition(ui.iconPicker.main == .symbol(.build) && ui.iconPicker.mainTint == .indigo)
+            precondition(ui.draft.customIconID == id && ui.draft.subIcon == nil)
+            press("\r", code: 36)
+            precondition(ui.draft.customIconID == nil && ui.draft.icon == .build && ui.draft.iconTint == .indigo)
+            precondition(ui.draft.subIcon == IconBadge(.apple, tint: .pink) && engine.command(saved.id) == saved)
+            print("Verified staged icons, Apply, cancellation, project images, duplicates, groups and Command-S")
+            window.orderOut(nil)
+            return
         }
 
         func checkFooterMenu() async throws {
@@ -243,21 +411,21 @@ enum PreviewRun {
             try await checkFooterMenu()
             press("i", command: true)
             try await capture("size-small-icons", fit: false)
-            ui.iconPicker.query = "프리미엄"
-            guard ui.iconPicker.cursor == .premium else { throw CocoaError(.userCancelled) }
-            ui.iconPicker.category = .devices
+            ui.iconPicker.filters.query = "프리미엄"
+            guard ui.iconPicker.cursor?.choice == .symbol(.premium) else { throw CocoaError(.userCancelled) }
+            ui.iconPicker.filters.category = .devices
             press("\r", code: 36)
             guard ui.iconPickerOpen, ui.iconPicker.cursor == nil else { throw CocoaError(.userCancelled) }
             try await capture("icons-empty", fit: false)
-            ui.iconPicker.category = nil
+            ui.iconPicker.filters.category = nil
             ui.iconPicker.tint = .green
             press("", code: 53)
             guard ui.draft == initial else { throw CocoaError(.userCancelled) }
             press("i", command: true)
-            ui.iconPicker.query = "구독"
+            ui.iconPicker.filters.query = "구독"
             ui.iconPicker.tint = .indigo
             try await capture("icons-search", fit: false)
-            ui.iconPicker.query = "premium"
+            ui.iconPicker.filters.query = "premium"
             press("\r", code: 36)
             guard ui.draft.icon == .premium, ui.draft.iconTint == .indigo else { throw CocoaError(.userCancelled) }
             try await capture("icons-tint", fit: false)
@@ -268,7 +436,7 @@ enum PreviewRun {
             guard engine.command(initial.id)?.icon == .premium, window.frame == small else { throw CocoaError(.userCancelled) }
             ui.editGroup(engine.groups[0])
             press("i", command: true)
-            ui.iconPicker.category = .media
+            ui.iconPicker.filters.category = .media
             ui.iconPicker.tint = .orange
             press("", code: 124)
             press("\r", code: 36)
@@ -574,16 +742,20 @@ enum PreviewRun {
         try await mouse(.leftMouseUp, iconButton)
         precondition(ui.iconPickerOpen)
         try await capture("icon-palette")
-        let hammer = CGPoint(x: 124, y: 147)
+        let hammer = CGPoint(x: 124, y: 225)
         try await mouse(.leftMouseDown, hammer)
         try await mouse(.leftMouseUp, hammer)
+        precondition(ui.iconPickerOpen && ui.iconPicker.main == .symbol(.build) && ui.draft == command)
+        press("\r", code: 36)
         precondition(!ui.iconPickerOpen && ui.draft.icon == .build)
         press("i", command: true)
         press("", code: 125)
-        precondition(ui.iconPicker.cursor == .editor)
+        precondition(ui.iconPicker.cursor?.choice == .symbol(.tests))
         press("", code: 53)
         precondition(!ui.iconPickerOpen && ui.draft.icon == .build)
         press("i", command: true)
+        ui.iconPicker.filters.category = .development
+        press("", code: 124)
         press("", code: 124)
         press("\r", code: 36)
         precondition(!ui.iconPickerOpen && ui.draft.icon == .tests)
@@ -770,16 +942,20 @@ enum PreviewRun {
         ui.groupDraft.name = testTools
         press("i", command: true)
         press("", code: 124)
-        precondition(ui.iconPicker.cursor == .terminal)
+        precondition(ui.iconPicker.cursor?.section == .frequent)
         press("", code: 123)
-        precondition(ui.iconPicker.cursor == .moon)
+        precondition(ui.iconPicker.cursor?.choice == .symbol(.moon))
+        ui.iconPicker.filters.category = .development
         press("", code: 125)
+        press("", code: 123)
         press("", code: 123)
         press("", code: 123)
         press("\r", code: 36)
         precondition(ui.groupDraft.icon == .tools)
         precondition(ui.members.isEmpty && ui.namingGroup)
         try await capture("new-group")
+        press("\r", code: 36, command: true)
+        precondition(ui.screen == .groupEditor && engine.group(ui.groupDraft.id) == nil)
         press("s", command: true)
         precondition(ui.sections.count == 3 && ui.sections[2].rows.isEmpty)
         let empty = ui.groupDraft.id
@@ -870,16 +1046,20 @@ enum PreviewRun {
             ui.chooseGroup(.group(order[0]))
             ui.edit(stopTest)
             ui.draftGroupName = bookManager
+            ui.openIconPicker()
             try ui.importIcon(from: localIcon)
-            let iconID = ui.draft.customIconID!
+            let iconID = ui.iconPicker.main!.imageID!
+            precondition(ui.iconPickerOpen && ui.draft.customIconID == nil && ui.image(for: iconID) != nil)
             let invalid = temporary.appendingPathComponent("wrong.png")
             try Data("broken".utf8).write(to: invalid)
             do {
                 try ui.importIcon(from: invalid)
                 preconditionFailure("Accepted invalid image")
             } catch {
-                precondition(ui.draft.customIconID == iconID)
+                precondition(ui.iconPicker.main == .image(iconID) && ui.draft.customIconID == nil)
             }
+            ui.applyIcons()
+            precondition(!ui.iconPickerOpen && ui.draft.customIconID == iconID)
             try await capture("custom-icon-editor")
             press("s", command: true)
             precondition(ui.image(for: iconID) != nil && fm.fileExists(atPath: engine.iconURL(iconID).path))
@@ -888,6 +1068,101 @@ enum PreviewRun {
             try await capture("custom-icon")
         }
         window.orderOut(nil)
+    }
+
+    private static func checkSaveShortcut(ui: Launcher, window: LauncherPanel) async throws {
+        struct SavedLibrary: Decodable {
+            let commands: [DeckCommand]
+            let groups: [DeckGroup]
+        }
+        let engine = ui.engine
+        window.makeKey()
+        func saved() throws -> SavedLibrary {
+            let data = try Data(contentsOf: engine.root.appendingPathComponent("Deck.json"))
+            return try JSONDecoder().decode(SavedLibrary.self, from: data)
+        }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(180))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        func send(_ key: String, ignoringModifiers: String? = nil, code: UInt16 = 1,
+                  modifiers: NSEvent.ModifierFlags = .command, viaPanel: Bool = false) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: key,
+                                        charactersIgnoringModifiers: ignoringModifiers ?? key, isARepeat: false,
+                                        keyCode: code)!
+            if viaPanel { window.sendEvent(event) }
+            else { NSApp.sendEvent(event) }
+        }
+        var failed = [String]()
+        func check(_ name: String, _ passed: Bool) {
+            print("Save shortcut", name, passed ? "OK" : "FAILED", ui.screen, ui.editError ?? "")
+            if !passed { failed.append(name) }
+        }
+        func compose(in field: NSTextView) {
+            field.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0),
+                                replacementRange: NSRange(location: (field.string as NSString).length, length: 0))
+            check("marked input", field.hasMarkedText())
+        }
+        for key in ["s", "ㄴ"] {
+            var command = DeckCommand(name: "저장 " + key, script: "echo ok")
+            ui.edit(command)
+            try await settle()
+            guard let name = window.firstResponder as? NSTextView, name.isFieldEditor else {
+                throw CocoaError(.userCancelled)
+            }
+            send("\r", code: 36)
+            send(key, modifiers: [.command, .shift])
+            check("Command-Return and Shift-Command-S", ui.screen == .editor && engine.command(command.id) == nil)
+            if key == "ㄴ" {
+                compose(in: name)
+                command.name += "한"
+            }
+            send(key)
+            try await settle()
+            let commands = try saved().commands
+            check("command " + key, ui.screen == .list && commands.contains(command))
+
+            var group = engine.groups[0]
+            ui.editGroup(group)
+            group.name = "그룹 " + key
+            ui.groupDraft.name = group.name
+            try await settle()
+            guard let groupName = window.firstResponder as? NSTextView, groupName.isFieldEditor else {
+                throw CocoaError(.userCancelled)
+            }
+            if key == "ㄴ" {
+                compose(in: groupName)
+                group.name += "한"
+            }
+            send(key)
+            try await settle()
+            let groups = try saved().groups
+            check("group " + key, ui.screen == .list && groups.contains(group))
+        }
+        let command = DeckCommand(name: "Script", script: "echo ")
+        ui.edit(command)
+        try await settle()
+        func scriptView(_ parent: NSView) -> NSTextView? {
+            if let editor = parent as? NSTextView, !editor.isFieldEditor { return editor }
+            for view in parent.subviews {
+                if let editor = scriptView(view) { return editor }
+            }
+            return nil
+        }
+        guard let host = window.contentView, let field = scriptView(host), window.makeFirstResponder(field) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        compose(in: field)
+        send("s", ignoringModifiers: "ㄴ", viaPanel: true)
+        try await settle()
+        let script = try saved().commands.first { $0.id == command.id }?.script
+        check("script composition", ui.screen == .list && script == "echo 한")
+        guard failed.isEmpty else {
+            print("Failed save checks:", failed)
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }
 #endif

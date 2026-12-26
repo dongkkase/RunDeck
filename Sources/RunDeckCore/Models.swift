@@ -39,6 +39,7 @@ public struct DeckCommand: Codable, Identifiable, Equatable, Sendable {
     }
     public var iconTint: IconTint?
     public var customIconID: UUID?
+    public var subIcon: IconBadge?
     public var pinned: Bool
     public var confirm: Bool
     // nil keeps older libraries in automatic mode.
@@ -47,7 +48,7 @@ public struct DeckCommand: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, groupID, name, directory, script, shell, customIconID, pinned, confirm, terminalInput
         case baseIcon = "icon"
-        case iconVariant, iconTint
+        case iconVariant, iconTint, subIcon
     }
 
     public init(name: String = "", directory: String = "~", script: String = "",

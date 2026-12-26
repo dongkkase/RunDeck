@@ -27,24 +27,10 @@ enum DragItem {
         }
     }
 
-    var icon: CommandIcon {
+    @MainActor var tile: CommandTile {
         switch self {
-        case .command(let command): command.icon
-        case .group(let group): group.icon ?? .folder
-        }
-    }
-
-    var iconTint: IconTint? {
-        switch self {
-        case .command(let command): command.iconTint
-        case .group(let group): group.iconTint
-        }
-    }
-
-    var customIconID: UUID? {
-        switch self {
-        case .command(let command): command.customIconID
-        case .group(let group): group.customIconID
+        case .command(let command): CommandTile(command, size: 23)
+        case .group(let group): CommandTile(group, size: 23)
         }
     }
 }
@@ -297,8 +283,7 @@ private struct DragFeedback: View {
                 }
                 .mask(Rectangle().path(in: viewport))
                 HStack(spacing: 8) {
-                    CommandTile(icon: preview.item.icon, customID: preview.item.customIconID,
-                                tint: preview.item.iconTint, size: 23)
+                    preview.item.tile
                     Text(preview.item.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                     Spacer(minLength: 0)
                 }

@@ -31,6 +31,8 @@
 "Back (Esc)" = "Back (Esc)";
 "Back to Commands (Esc)" = "Back to Commands (Esc)";
 "Back to History" = "Back to History";
+"Badge" = "Badge";
+"Badge Color" = "Badge Color";
 "Build and Open Test App" = "Build and Open Test App";
 "Build for Device" = "Build for Device";
 "Build Swift Package" = "Build Swift Package";
@@ -39,13 +41,13 @@
 "Cancel" = "Cancel";
 "Category" = "Category";
 "Change icon" = "Change icon";
+"Change main icon (⌘I) or badge (⇧⌘I)" = "Change main icon (⌘I) or badge (⇧⌘I)";
 "Choose a File to Run" = "Choose a File to Run";
 "Choose a group · New Group (⌘G)" = "Choose a group · New Group (⌘G)";
 "Choose a group or type a new name to create one." = "Choose a group or type a new name to create one.";
 "Choose a PNG, ICNS, ICO, JPEG, TIFF, WebP or Mac app." = "Choose a PNG, ICNS, ICO, JPEG, TIFF, WebP or Mac app.";
 "Choose a Python file, shell script, executable or app." = "Choose a Python file, shell script, executable or app.";
 "Choose a Working Directory" = "Choose a Working Directory";
-"Choose an icon or color, or import an image or app icon (⌘I)" = "Choose an icon or color, or import an image or app icon (⌘I)";
 "Choose…" = "Choose…";
 "Clear icon search" = "Clear icon search";
 "Clear Recent Folders" = "Clear Recent Folders";
@@ -132,7 +134,9 @@
 "Favorites" = "Favorites";
 "Find in log" = "Find in log";
 "Find in Log (⌘F)" = "Find in Log (⌘F)";
+"Finding icons in the working directory…" = "Finding icons in the working directory…";
 "Free Disk Space" = "Free Disk Space";
+"Frequently Used" = "Frequently Used";
 "From File" = "From File";
 "Grid View (⌘2)" = "Grid View (⌘2)";
 "Group" = "Group";
@@ -168,6 +172,7 @@
 "Log Only" = "Log Only";
 "Mac System Info" = "Mac System Info";
 "More Actions (⌘K)" = "More Actions (⌘K)";
+"Main Icon" = "Main Icon";
 "Move Group Down" = "Move Group Down";
 "Move Group Up" = "Move Group Up";
 "Multiple lines supported" = "Multiple lines supported";
@@ -182,6 +187,7 @@
 "Next match" = "Next match";
 "No commands here" = "No commands here";
 "No commands need input" = "No commands need input";
+"No Badge" = "No Badge";
 "No Group" = "No Group";
 "No history yet" = "No history yet";
 "No Icon" = "No Icon";
@@ -199,6 +205,7 @@
 "Open Working Directory" = "Open Working Directory";
 "Past runs and logs will be kept." = "Past runs and logs will be kept.";
 "Paste" = "Paste";
+"Platforms and Devices" = "Platforms and Devices";
 "Press Esc to return to your commands." = "Press Esc to return to your commands.";
 "Previous match" = "Previous match";
 "Python Environment" = "Python Environment";

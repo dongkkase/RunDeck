@@ -114,7 +114,10 @@ final class Launcher: ObservableObject {
     var openInBrowser: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     var willExecute: () -> Void = {}
 
-    init(_ engine: DeckEngine) { self.engine = engine }
+    init(_ engine: DeckEngine) {
+        self.engine = engine
+        iconCache.countLimit = 128
+    }
 
     var isNew: Bool { engine.command(draft.id) == nil }
     var layout: DeckLayout { history ? engine.historyLayout : engine.layout }
@@ -268,6 +271,7 @@ final class Launcher: ObservableObject {
     }
 
     func save() {
+        guard !iconPickerOpen else { return }
         if screen == .groupEditor {
             do {
                 try engine.saveGroup(groupDraft, members: members, importing: pendingIcon)
@@ -312,27 +316,67 @@ final class Launcher: ObservableObject {
         screen = .groupEditor
     }
 
-    func openIconPicker() {
-        let group = screen == .groupEditor
-        let current = group ? groupDraft.icon : draft.icon
-        let custom = group ? groupDraft.customIconID : draft.customIconID
-        iconPicker = IconPickerState(current: custom == nil ? current : nil,
-                                     tint: group ? groupDraft.iconTint : draft.iconTint)
+    private var iconFolder: URL? {
+        let path: String
+        if screen == .groupEditor {
+            let folders = Set(engine.commands.filter { members.contains($0.id) }.map(\.path))
+            guard folders.count == 1, let common = folders.first else { return nil }
+            path = common
+        } else {
+            path = draft.path
+        }
+        guard path.hasPrefix("/"), path != "/", path != FileManager.default.homeDirectoryForCurrentUser.path else {
+            return nil
+        }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    func openIconPicker(badge: Bool = false) {
         iconError = nil
+        if iconPickerOpen {
+            iconPicker.show(badge: badge)
+            return
+        }
+        let group = screen == .groupEditor
+        let main = IconChoice(icon: group ? groupDraft.icon : draft.icon,
+                              customID: group ? groupDraft.customIconID : draft.customIconID)
+        iconPicker = IconPickerState(main: main, tint: group ? groupDraft.iconTint : draft.iconTint,
+                                     subIcon: group ? groupDraft.subIcon : draft.subIcon,
+                                     editingBadge: badge, folder: iconFolder,
+                                     frequent: engine.frequentIcons(), frequentBadges: engine.frequentIcons(badges: true))
         iconPickerOpen = true
     }
 
-    func chooseIcon(_ icon: CommandIcon?) {
-        pendingIcon = nil
-        let tint = icon == nil ? nil : iconPicker.tint
+    func loadProjectIcons() async {
+        guard !iconPicker.editingBadge, iconPicker.loading, let folder = iconPicker.folder else { return }
+        let id = iconPicker.id
+        let files = Dictionary(uniqueKeysWithValues: iconPicker.frequent.compactMap(\.imageID).map {
+            ($0, engine.iconURL($0))
+        })
+        let images = await ProjectIcon.discover(in: folder, existing: files, pending: pendingIcon)
+        guard !Task.isCancelled, iconPickerOpen, iconPicker.id == id else { return }
+        iconPicker.load(images)
+    }
+
+    func applyIcons() {
+        guard iconPickerOpen else { return }
+        if let cursor = iconPicker.cursor { iconPicker.select(cursor) }
+        let icon = iconPicker.main?.symbol
+        let customID = iconPicker.main?.imageID
+        let tint = icon == nil ? nil : iconPicker.mainTint
+        if pendingIcon?.id != customID {
+            pendingIcon = customID.flatMap(iconPicker.image)
+        }
         if screen == .groupEditor {
-            groupDraft.icon = icon
+            if customID == nil { groupDraft.icon = icon }
+            groupDraft.customIconID = customID
             groupDraft.iconTint = tint
-            groupDraft.customIconID = nil
+            groupDraft.subIcon = iconPicker.subIcon
         } else {
-            draft.icon = icon ?? .terminal
+            if customID == nil { draft.icon = icon ?? .terminal }
+            draft.customIconID = customID
             draft.iconTint = tint
-            draft.customIconID = nil
+            draft.subIcon = iconPicker.subIcon
         }
         iconPickerOpen = false
     }
@@ -340,15 +384,8 @@ final class Launcher: ObservableObject {
     func importIcon(from file: URL) throws {
         let icon = try file.pathExtension.lowercased() == "app"
             ? ImportedIcon(applicationAt: file) : ImportedIcon(from: file)
-        pendingIcon = icon
-        if screen == .groupEditor {
-            groupDraft.customIconID = icon.id
-            groupDraft.iconTint = nil
-        } else {
-            draft.customIconID = icon.id
-            draft.iconTint = nil
-        }
-        iconPickerOpen = false
+        iconPicker.select(icon)
+        iconError = nil
     }
 
     func image(for id: UUID) -> NSImage? {
@@ -356,6 +393,8 @@ final class Launcher: ObservableObject {
         let image: NSImage?
         if let pendingIcon, pendingIcon.id == id {
             image = NSImage(data: pendingIcon.png)
+        } else if iconPickerOpen, let preview = iconPicker.image(for: id) {
+            image = NSImage(data: preview.png)
         } else {
             image = NSImage(contentsOf: engine.iconURL(id))
         }
@@ -542,30 +581,36 @@ final class Launcher: ObservableObject {
             }
             return enter || modifiers == .command
         }
+        if screen.editing, event.isSaveShortcut {
+            guard !iconPickerOpen, !choosingFolder, !event.isARepeat else { return true }
+            if let input = event.window?.firstResponder as? NSTextInputClient, input.hasMarkedText() {
+                input.unmarkText()
+            }
+            save()
+            return true
+        }
+        if screen.editing, key == "i", modifiers == .command || modifiers == [.command, .shift] {
+            openIconPicker(badge: modifiers.contains(.shift))
+            return true
+        }
         if iconPickerOpen {
             if modifiers.isEmpty, (123...126).contains(event.keyCode) {
                 iconPicker.move(event.keyCode)
             } else if enter {
-                if modifiers.isEmpty, !event.isARepeat, let cursor = iconPicker.cursor { chooseIcon(cursor) }
+                if modifiers.isEmpty, !event.isARepeat, !iconPicker.sections.isEmpty { applyIcons() }
             } else if modifiers == .command, key == "o" {
-                chooseIconFile()
-            } else if modifiers == .command, key == "i" {
-                iconPickerOpen = false
+                if !iconPicker.editingBadge { chooseIconFile() }
             } else if modifiers == .command, key == "f" {
                 focusToken += 1
             } else {
-                return modifiers == .command && key == "s"
+                return false
             }
             return true
         }
         if modifiers == .command {
             if key == "q" { NSApp.terminate(nil); return true }
             if key == "w" { hide(); return true }
-            if screen.editing {
-                if key == "i" { openIconPicker(); return true }
-                if enter || key == "s" { save(); return true }
-                return false
-            }
+            if screen.editing { return enter }
             if key == "k" { toggleActions(); return true }
             actionAnchor = nil
             let row = currentRow

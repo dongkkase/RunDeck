@@ -31,6 +31,8 @@
 "Back (Esc)" = "돌아가기 (Esc)";
 "Back to Commands (Esc)" = "명령어로 돌아가기 (Esc)";
 "Back to History" = "실행 기록으로 돌아가기";
+"Badge" = "서브 아이콘";
+"Badge Color" = "서브 아이콘 색상";
 "Build and Open Test App" = "테스트 앱 빌드 후 열기";
 "Build for Device" = "실기기 빌드 스크립트";
 "Build Swift Package" = "Swift 빌드";
@@ -39,13 +41,13 @@
 "Cancel" = "취소";
 "Category" = "분류";
 "Change icon" = "아이콘 변경";
+"Change main icon (⌘I) or badge (⇧⌘I)" = "메인 아이콘(⌘I) 또는 서브 아이콘(⇧⌘I) 변경";
 "Choose a File to Run" = "실행할 파일 선택";
 "Choose a group · New Group (⌘G)" = "그룹 선택 · 새 그룹 (⌘G)";
 "Choose a group or type a new name to create one." = "그룹 선택 · 새 이름을 입력하면 그룹이 만들어집니다.";
 "Choose a PNG, ICNS, ICO, JPEG, TIFF, WebP or Mac app." = "PNG, ICNS, ICO, JPEG, TIFF, WebP 또는 Mac 앱을 선택하세요.";
 "Choose a Python file, shell script, executable or app." = "Python, 셸 스크립트, 실행 파일 또는 앱을 선택하세요.";
 "Choose a Working Directory" = "작업 폴더 선택";
-"Choose an icon or color, or import an image or app icon (⌘I)" = "아이콘과 색상 선택 또는 이미지 · 앱 가져오기 (⌘I)";
 "Choose…" = "선택…";
 "Clear icon search" = "검색 지우기";
 "Clear Recent Folders" = "최근 폴더 목록 지우기";
@@ -132,7 +134,9 @@
 "Favorites" = "즐겨찾기";
 "Find in log" = "로그에서 찾기";
 "Find in Log (⌘F)" = "로그 검색 (⌘F)";
+"Finding icons in the working directory…" = "작업 폴더에서 아이콘 찾는 중…";
 "Free Disk Space" = "디스크 여유 공간";
+"Frequently Used" = "자주 쓰는 아이콘";
 "From File" = "파일에서 추가";
 "Grid View (⌘2)" = "격자 보기 (⌘2)";
 "Group" = "그룹";
@@ -168,6 +172,7 @@
 "Log Only" = "로그 전용";
 "Mac System Info" = "Mac 시스템 정보";
 "More Actions (⌘K)" = "추가 작업 (⌘K)";
+"Main Icon" = "메인 아이콘";
 "Move Group Down" = "그룹 아래로 이동";
 "Move Group Up" = "그룹 위로 이동";
 "Multiple lines supported" = "여러 줄 입력 가능";
@@ -182,6 +187,7 @@
 "Next match" = "다음 결과";
 "No commands here" = "이 목록에 명령어가 없습니다";
 "No commands need input" = "입력을 기다리는 명령이 없습니다";
+"No Badge" = "서브 아이콘 없음";
 "No Group" = "그룹 없음";
 "No history yet" = "표시할 실행 기록이 없습니다";
 "No Icon" = "아이콘 없음";
@@ -199,6 +205,7 @@
 "Open Working Directory" = "작업 폴더 열기";
 "Past runs and logs will be kept." = "명령어를 삭제해도 이전 실행 기록과 로그는 남습니다.";
 "Paste" = "붙여넣기";
+"Platforms and Devices" = "플랫폼 및 기기";
 "Press Esc to return to your commands." = "Esc를 누르면 명령어 목록으로 돌아갑니다.";
 "Previous match" = "이전 결과";
 "Python Environment" = "Python 환경 확인";

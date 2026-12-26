@@ -14,12 +14,13 @@ public struct DeckGroup: Codable, Identifiable, Equatable, Sendable {
     }
     public var iconTint: IconTint?
     public var customIconID: UUID?
+    public var subIcon: IconBadge?
     public var collapsed = false
 
     private enum CodingKeys: String, CodingKey {
         case id, name, customIconID, collapsed
         case baseIcon = "icon"
-        case iconVariant, iconTint
+        case iconVariant, iconTint, subIcon
     }
 
     public init(name: String = "") { self.name = name }

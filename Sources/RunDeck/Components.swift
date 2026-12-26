@@ -72,8 +72,22 @@ struct CommandTile: View {
     let icon: CommandIcon
     var customID: UUID? = nil
     var tint: IconTint? = nil
+    var subIcon: IconBadge? = nil
     var size: CGFloat = 34
     var body: some View {
+        mainIcon.overlay(alignment: .topTrailing) {
+            if let subIcon {
+                let diameter = max(13, (size * 0.54).rounded())
+                BadgeIcon(badge: subIcon, size: diameter)
+                    .overlay(Circle().stroke(Theme.raised, lineWidth: 1.3))
+                    .shadow(color: Theme.shadow, radius: 1, y: 0.5)
+                    .offset(x: 3, y: -3)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder private var mainIcon: some View {
         let tile = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
         if let customID, let image = ui.image(for: customID) {
             Image(nsImage: image)
@@ -102,11 +116,65 @@ struct CommandTile: View {
 
 extension CommandTile {
     init(_ command: DeckCommand, size: CGFloat) {
-        self.init(icon: command.icon, customID: command.customIconID, tint: command.iconTint, size: size)
+        self.init(icon: command.icon, customID: command.customIconID, tint: command.iconTint,
+                  subIcon: command.subIcon, size: size)
     }
 
     init(_ group: DeckGroup, size: CGFloat) {
-        self.init(icon: group.icon ?? .folder, customID: group.customIconID, tint: group.iconTint, size: size)
+        self.init(icon: group.icon ?? .folder, customID: group.customIconID, tint: group.iconTint,
+                  subIcon: group.subIcon, size: size)
+    }
+}
+
+extension CommandIcon {
+    var badgeName: String { self == .apple ? "iOS" : name }
+}
+
+struct BadgeIcon: View {
+    let badge: IconBadge
+    let size: CGFloat
+
+    var body: some View {
+        let color = (badge.tint ?? badge.icon.tint).color
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .overlay {
+                if badge.icon == .android {
+                    // The catalog's Android phone silhouette looks too similar to Phone at badge size.
+                    AndroidMark().fill(Theme.raised, style: FillStyle(eoFill: true))
+                        .frame(width: size * 0.78, height: size * 0.78)
+                } else {
+                    Image(systemName: badge.icon.symbol)
+                        .resizable().scaledToFit()
+                        .fontWeight(.semibold)
+                        .frame(width: size * 0.64, height: size * 0.64)
+                        .foregroundStyle(Theme.raised)
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(badge.icon.badgeName)
+    }
+}
+
+private struct AndroidMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: 0.81))
+        path.addQuadCurve(to: CGPoint(x: 0.22, y: 0.39), control: CGPoint(x: 0.02, y: 0.53))
+        path.addLine(to: CGPoint(x: 0.11, y: 0.2))
+        path.addLine(to: CGPoint(x: 0.18, y: 0.16))
+        path.addLine(to: CGPoint(x: 0.29, y: 0.35))
+        path.addQuadCurve(to: CGPoint(x: 0.71, y: 0.35), control: CGPoint(x: 0.5, y: 0.26))
+        path.addLine(to: CGPoint(x: 0.82, y: 0.16))
+        path.addLine(to: CGPoint(x: 0.89, y: 0.2))
+        path.addLine(to: CGPoint(x: 0.78, y: 0.39))
+        path.addQuadCurve(to: CGPoint(x: 1, y: 0.81), control: CGPoint(x: 0.98, y: 0.53))
+        path.closeSubpath()
+        for x in [0.23, 0.65] {
+            path.addEllipse(in: CGRect(x: x, y: 0.54, width: 0.12, height: 0.12))
+        }
+        return path.applying(CGAffineTransform(scaleX: rect.width, y: rect.height))
     }
 }
 

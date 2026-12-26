@@ -73,7 +73,7 @@ struct SectionHeading: View {
                             Image(systemName: section.collapsed ? "chevron.right" : "chevron.down")
                                 .font(.system(size: 10, weight: .bold)).frame(width: 11)
                         }
-                        if group.icon != nil || group.customIconID != nil {
+                        if group.icon != nil || group.customIconID != nil || group.subIcon != nil {
                             CommandTile(group, size: 21)
                         }
                         heading
@@ -243,7 +243,7 @@ struct GroupEditor: View {
                         .font(.system(size: 11.5)).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Spacer()
-                ShortcutButton(title: localized("Save"), keys: "⌘↩", tint: Theme.accent) { ui.save() }
+                ShortcutButton(title: localized("Save"), keys: "⌘S", tint: Theme.accent) { ui.save() }
             }
         }
         .onAppear { focused = true }

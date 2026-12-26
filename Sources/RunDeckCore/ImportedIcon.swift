@@ -2,12 +2,13 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-public struct ImportedIcon {
-    public let id = UUID()
+public struct ImportedIcon: Sendable {
+    public internal(set) var id = UUID()
     public let png: Data
 
+    static let extensions = ["png", "icns", "ico", "jpg", "jpeg", "tif", "tiff", "webp"]
     public static var supportedTypes: [UTType] {
-        ["png", "icns", "ico", "jpg", "jpeg", "tiff", "webp"].compactMap { UTType(filenameExtension: $0) }
+        extensions.compactMap { UTType(filenameExtension: $0) }
     }
 
     public init(from file: URL) throws {
